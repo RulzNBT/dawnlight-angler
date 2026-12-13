@@ -108,12 +108,79 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     bodyPath();
     ctx.clip();
     paintPattern(ctx, species, L, H, wig);
-    // Wet shine along the back.
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    // Scale lattice on every sizeable fish, lateral line, belly shade.
+    if (L > 80 && species.body !== 'eel') {
+      ctx.globalAlpha = 0.20;
+      ctx.strokeStyle = species.accent;
+      ctx.lineWidth = Math.max(1, L * 0.006);
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 10; col++) {
+          const sx = L * (0.36 - col * 0.085) + (row % 2) * L * 0.042;
+          const sy = H * (-0.42 + row * 0.21);
+          ctx.beginPath();
+          ctx.arc(sx, sy, L * 0.048, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = 'rgba(20,30,40,0.32)';
+    ctx.lineWidth = Math.max(1.2, L * 0.008);
+    ctx.setLineDash([L * 0.03, L * 0.022]);
     ctx.beginPath();
-    ctx.ellipse(L * 0.08, -H * 0.3, L * 0.24, H * 0.1, -0.08, 0, Math.PI * 2);
+    ctx.moveTo(L * 0.42, H * 0.02);
+    ctx.bezierCurveTo(L * 0.1, -H * 0.06, -L * 0.18, H * 0.02 + wig * 0.4, -L * 0.38, wig * 0.55);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const shade = ctx.createLinearGradient(0, H * 0.1, 0, H * 0.62);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(1, 'rgba(10,24,36,0.28)');
+    ctx.fillStyle = shade;
+    ctx.fillRect(-L * 0.55, 0, L * 1.1, H * 0.65);
+    // Wet shine along the back.
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    ctx.beginPath();
+    ctx.ellipse(L * 0.08, -H * 0.32, L * 0.26, H * 0.09, -0.08, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.30)';
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath();
+      ctx.arc(L * (0.3 - i * 0.1), -H * (0.34 - (i % 3) * 0.07), Math.max(1.2, L * 0.008), 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
+    // Tail and dorsal fin rays.
+    if (L > 80) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(20,30,40,0.30)';
+      ctx.lineWidth = Math.max(1, L * 0.006);
+      for (let i = 0; i < 5; i++) {
+        const ty = -tailH * 0.8 + (i / 4) * tailH * 1.6 + wig;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(-L * 0.54, ty);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Quality / legendary sparkle halo.
+    if (opts.sparkle) {
+      ctx.save();
+      ctx.fillStyle = opts.sparkle;
+      for (let i = 0; i < 10; i++) {
+        const a = i * 2.4 + (opts.wiggle ?? 0) * 0.4;
+        const sx = Math.cos(a) * L * 0.46;
+        const sy = Math.sin(a) * H * 0.62;
+        const r = L * 0.018 * (0.7 + 0.5 * Math.sin(a * 3));
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - r * 2); ctx.lineTo(sx + r * 0.6, sy - r * 0.6);
+        ctx.lineTo(sx + r * 2, sy); ctx.lineTo(sx + r * 0.6, sy + r * 0.6);
+        ctx.lineTo(sx, sy + r * 2); ctx.lineTo(sx - r * 0.6, sy + r * 0.6);
+        ctx.lineTo(sx - r * 2, sy); ctx.lineTo(sx - r * 0.6, sy - r * 0.6);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   // Pectoral fin (translucent, rayed), gill curve, eye, mouth.
@@ -148,7 +215,7 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.stroke();
     ctx.restore();
 
-    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2, L * 0.024);
+    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2, L * 0.018);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(eyeX, eyeY, eyeR * 1.25, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#16202b';
@@ -160,7 +227,7 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.lineWidth = Math.max(1.4, L * 0.014);
     ctx.beginPath();
     if (opts.mouthOpen) {
-      ctx.ellipse(L * 0.47, H * 0.08, L * 0.034, H * 0.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(L * 0.47, H * 0.08, L * 0.026, H * 0.075, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#5c2c2c';
       ctx.fill();
     } else {

@@ -3,7 +3,7 @@
 // against line tension. Spots, hours, baits and gear decide what bites;
 // the log and shop show what the day was worth.
 
-import { SPECIES, SPOTS, BAITS, GEAR, speciesById, pickSpecies, rollWeightKg, catchValueCoins } from './species-and-spots.js';
+import { SPECIES, SPOTS, BAITS, GEAR, WEATHERS, CONTRACT_POOL, speciesById, pickSpecies, rollWeightKg, catchValueCoins, qualityOf, rarityOf } from './species-and-spots.js';
 import { paletteAtHour, DAY_END_HOUR } from './day-cycle.js';
 import { drawFish, fishMouthPoint } from './fish-painting.js';
 import { VIEW, drawBackdrop, drawDockAndAngler, drawSpotDressing, drawFishingLine, drawBobber, drawRipple, drawSplashParticles } from './scene-painting.js';
@@ -64,11 +64,97 @@ const state = {
   strainSoundIn: 0,
   shotPose: null,
   frozen: false,
+  weatherId: 'mist',
+  weatherUntilHour: 9,
+  contracts: [],
+  combo: 0,
+  bestCombo: 0,
+  perfectToday: 0,
+  speciesToday: {},
+  spotCatchesToday: {},
+  lifetimeCatches: 0,
+  biggestEver: null,
+  savedDay: 1,
 };
 window.__dawnlight = state;
 
 const spot = () => SPOTS.find((s) => s.id === state.spotId);
 const bait = () => BAITS.find((b) => b.id === state.baitId);
+const weather = () => WEATHERS.find((w) => w.id === state.weatherId) ?? WEATHERS[0];
+
+function makeContracts(day) {
+  const r = mulberry32(day * 7919 + 13);
+  const pool = [...CONTRACT_POOL];
+  const chosen = [];
+  for (let i = 0; i < 3 && pool.length; i++) {
+    const idx = Math.floor(r() * pool.length);
+    const def = pool.splice(idx, 1)[0];
+    const target = def.targets[Math.min(def.targets.length - 1, Math.floor(r() * def.targets.length) + (day > 3 ? 1 : 0))];
+    const spotDef = SPOTS[Math.floor(r() * SPOTS.length)];
+    chosen.push({
+      type: def.type, target, reward: def.reward, spotId: spotDef.id,
+      label: def.label(target, spotDef.name), progress: 0, done: false,
+    });
+  }
+  return chosen;
+}
+
+function contractProgress() {
+  for (const c of state.contracts) {
+    if (c.type === 'catches') c.progress = state.dayCatches;
+    else if (c.type === 'coins') c.progress = state.dayCoins;
+    else if (c.type === 'perfect') c.progress = state.perfectToday;
+    else if (c.type === 'kg') c.progress = Math.floor(state.dayKg);
+    else if (c.type === 'species') c.progress = Object.keys(state.speciesToday).length;
+    else if (c.type === 'spot') c.progress = state.spotCatchesToday[c.spotId] ?? 0;
+    if (!c.done && c.progress >= c.target) {
+      c.done = true;
+      say('Contract complete!', `${c.label} — +${c.reward} coins at day end`, 3);
+      lakeSounds.catchChime(true);
+    }
+  }
+}
+
+function contractLine() {
+  if (!state.contracts.length) return '';
+  const done = state.contracts.filter((c) => c.done).length;
+  const next = state.contracts.find((c) => !c.done);
+  return next
+    ? `Contracts ${done}/3 · ${next.label} ${Math.min(next.progress, next.target)}/${next.target}`
+    : 'Contracts 3/3 ✓ all paid at day end';
+}
+
+function saveGame() {
+  if (state.frozen) return;
+  try {
+    localStorage.setItem('dawnlight-angler-save-v2', JSON.stringify({
+      day: state.day, coins: state.coins, almanac: state.almanac,
+      gearLevels: state.gearLevels, baitOwned: state.baitOwned, baitId: state.baitId,
+      lifetimeCatches: state.lifetimeCatches, biggestEver: state.biggestEver,
+      bestCombo: state.bestCombo,
+    }));
+  } catch { /* private mode: the lake forgets, the game goes on */ }
+}
+
+function loadGame() {
+  if (params.get('shot')) return;
+  try {
+    const raw = localStorage.getItem('dawnlight-angler-save-v2');
+    if (!raw) return;
+    const save = JSON.parse(raw);
+    state.day = save.day ?? 1;
+    state.savedDay = state.day;
+    state.coins = save.coins ?? 60;
+    state.almanac = save.almanac ?? {};
+    state.gearLevels = save.gearLevels ?? state.gearLevels;
+    state.baitOwned = save.baitOwned ?? ['worm'];
+    state.baitId = save.baitId ?? 'worm';
+    state.lifetimeCatches = save.lifetimeCatches ?? 0;
+    state.biggestEver = save.biggestEver ?? null;
+    state.bestCombo = save.bestCombo ?? 0;
+  } catch { /* a corrupt save never sinks the boat */ }
+}
+
 const bestLabel = () => (state.bestToday
   ? `${state.bestToday.name} ${state.bestToday.kg.toFixed(2)} kg`
   : 'none yet');
@@ -112,7 +198,7 @@ function releaseCast(rodTip) {
 function bobberLanded() {
   const s = spot();
   const inSweet = state.bobber.depth >= s.sweetMin && state.bobber.depth <= s.sweetMax;
-  const species = pickSpecies(rng, state.spotId, state.hour, state.baitId, state.bobber.depth, state.gearLevels.lantern);
+  const species = pickSpecies(rng, state.spotId, state.hour, state.baitId, state.bobber.depth, state.gearLevels.lantern, state.weatherId);
   state.waitingFish = {
     species,
     x: state.bobber.x + 330,
@@ -148,9 +234,19 @@ function hookFish() {
 
 function landFish() {
   const { species, kg, perfectHook } = state.fight;
-  const coins = catchValueCoins(species, kg);
+  if (perfectHook) {
+    state.combo += 1;
+    state.perfectToday += 1;
+    state.bestCombo = Math.max(state.bestCombo, state.combo);
+  } else {
+    state.combo = 0;
+  }
+  const quality = qualityOf(species, kg);
+  const coins = catchValueCoins(species, kg, Math.max(0, state.combo - 1));
   const rec = state.almanac[species.id] ?? { count: 0, bestKg: 0, totalCoins: 0 };
   const isRecord = kg > rec.bestKg && rec.count > 0;
+  const isNewSpecies = rec.count === 0;
+  if (quality.id === 'crown') rec.crown = true;
   rec.count += 1;
   rec.bestKg = Math.max(rec.bestKg, kg);
   rec.totalCoins += coins;
@@ -160,7 +256,15 @@ function landFish() {
   state.dayKg += kg;
   state.dayCoins += coins;
   if (!state.bestToday || kg > state.bestToday.kg) state.bestToday = { name: species.name, kg };
-  state.catchCard = { species, kg, coins, perfect: perfectHook, isRecord, wiggle: 2 };
+  state.speciesToday[species.id] = true;
+  state.spotCatchesToday[state.spotId] = (state.spotCatchesToday[state.spotId] ?? 0) + 1;
+  state.lifetimeCatches += 1;
+  if (!state.biggestEver || kg > state.biggestEver.kg) state.biggestEver = { name: species.name, kg };
+  state.catchCard = { species, kg, coins, perfect: perfectHook, isRecord, quality, combo: state.combo, isNewSpecies, wiggle: 2 };
+  contractProgress();
+  saveGame();
+  if (isNewSpecies) say(`New species! ${species.name}`, `${rarityOf(species)} · ${species.blurb}`, 3.4);
+  else if (species.legendary) say(`LEGENDARY! ${species.name}`, species.blurb, 3.4);
   state.caughtAt = state.t;
   state.mode = 'caught';
   state.hour = Math.min(DAY_END_HOUR, state.hour + 0.18);
@@ -171,6 +275,7 @@ function landFish() {
 }
 
 function loseFish(kind) {
+  state.combo = 0;
   const name = state.fight?.species.name ?? 'It';
   state.fight = null;
   state.mode = 'idle';
@@ -210,6 +315,7 @@ function buyGear(id) {
   state.coins -= price;
   state.gearLevels[id] = lvl + 1;
   lakeSounds.buyThunk();
+  saveGame();
   setTimeout(() => lakeSounds.coinClink(), 120);
 }
 
@@ -220,18 +326,30 @@ function buyBait(id) {
   state.baitOwned.push(id);
   state.baitId = id;
   lakeSounds.buyThunk();
+  saveGame();
 }
 
 function nextDay() {
+  const contractPay = state.contracts.filter((c) => c.done).reduce((a, c) => a + c.reward, 0);
+  state.coins += contractPay;
   state.day += 1;
   state.hour = 5.6;
   state.dayCatches = 0;
   state.dayKg = 0;
   state.dayCoins = 0;
   state.bestToday = null;
+  state.perfectToday = 0;
+  state.speciesToday = {};
+  state.spotCatchesToday = {};
+  state.combo = 0;
+  state.contracts = makeContracts(state.day);
+  state.weatherId = WEATHERS[Math.floor(rng() * WEATHERS.length)].id;
+  state.weatherUntilHour = 9 + rng() * 3;
   state.panel = null;
   state.mode = 'idle';
-  say(`Day ${state.day} dawns`, 'The lake is glass. Golden things move in the lily cove…', 3);
+  saveGame();
+  say(`Day ${state.day} dawns — ${weather().name}`,
+    `${contractPay ? `Contracts paid +${contractPay} coins. ` : ''}${weather().note}`, 3.4);
 }
 
 // ---------- input ----------
@@ -276,6 +394,8 @@ window.addEventListener('keydown', (e) => {
   } else if (key === '1') changeSpot('reeds');
   else if (key === '2') changeSpot('channel');
   else if (key === '3') changeSpot('lilies');
+  else if (key === '4') changeSpot('falls');
+  else if (key === '5') changeSpot('inlet');
   else if (key === 'b') cycleBait();
   else if (key === 'l') { ensureAudio(); state.panel = state.panel === 'log' ? null : 'log'; }
   else if (key === 's') { ensureAudio(); state.panel = state.panel === 'shop' ? null : 'shop'; }
@@ -335,6 +455,12 @@ function update(dt) {
   if (state.panel || state.mode === 'title') return;
 
   state.hour = Math.min(DAY_END_HOUR, state.hour + dt / 240);
+  if (state.hour >= state.weatherUntilHour && state.hour < DAY_END_HOUR - 1) {
+    const options = WEATHERS.filter((w) => w.id !== state.weatherId);
+    state.weatherId = options[Math.floor(rng() * options.length)].id;
+    state.weatherUntilHour = state.hour + 2.5 + rng() * 2;
+    say(`Weather turns: ${weather().name}`, weather().note, 2.8);
+  }
   ambienceForHour(state.hour);
   if (state.hour >= DAY_END_HOUR && (state.mode === 'idle' || state.mode === 'caught')) {
     state.panel = 'dayend';
@@ -428,7 +554,7 @@ function ambientShadows(palette) {
 
 function render() {
   const palette = paletteAtHour(state.hour);
-  drawBackdrop(ctx, palette, state.hour, state.t, state.spotId, state.gearLevels.lantern);
+  drawBackdrop(ctx, palette, state.hour, state.t, state.spotId, state.gearLevels.lantern, state.weatherId);
   ambientShadows(palette);
 
   const pose = rodPose();
@@ -475,7 +601,7 @@ function render() {
       drawRipple(ctx, fishPose.x, (fishPose.surfaceY ?? 560) + 6, 92, 0.45);
     }
     drawFish(ctx, fight.species, fishPose.x, fishPose.y, length, fishPose.angle, true,
-      { wiggle: state.t * 9, mouthOpen: true, glow: Math.max(glow, 0.35) });
+      { wiggle: state.t * 9, mouthOpen: true, glow: Math.max(glow, 0.35), sparkle: fight.species.legendary ? '#ffe98a' : null });
   } else if (state.mode === 'caught' && state.catchCard) {
     const leapY = 452 - Math.abs(Math.sin((state.t - state.caughtAt) * 2.6)) * 56;
     const fishX = 560;
@@ -497,6 +623,7 @@ function render() {
       day: state.day, hour: state.hour, coins: state.coins,
       dayCatches: state.dayCatches, spotName: spot().name,
       baitName: bait().name, muted: isMuted(),
+      weather: weather(), contractLine: contractLine(), combo: state.combo,
     });
   }
 
@@ -540,6 +667,8 @@ function render() {
     drawLogPanel(ctx, {
       day: state.day, dayCatches: state.dayCatches, dayKg: state.dayKg,
       dayCoins: state.dayCoins, bestLabel: bestLabel(), almanac: state.almanac,
+      contracts: state.contracts,
+      recordsLine: state.biggestEver ? `biggest ever ${state.biggestEver.name} ${state.biggestEver.kg.toFixed(2)} kg · lifetime ${state.lifetimeCatches} fish` : '',
     });
   } else if (state.panel === 'shop') {
     state.regions = drawShopPanel(ctx, {
@@ -548,6 +677,7 @@ function render() {
       dayCatches: state.dayCatches, dayKg: state.dayKg,
       dayCoins: state.dayCoins, bestLabel: bestLabel(),
       speciesFound: Object.keys(state.almanac).length,
+      tipLine: `Forecast: ${weather().icon} ${weather().name} — ${weather().note}`,
     });
   } else if (state.panel === 'help') {
     drawHelpPanel(ctx);
@@ -567,93 +697,116 @@ function render() {
 function stageShot(name) {
   state.frozen = true;
   const seedAlmanac = (entries) => {
-    for (const [id, count, bestKg, totalCoins] of entries) {
-      state.almanac[id] = { count, bestKg, totalCoins };
+    for (const [id, count, bestKg, totalCoins, crown] of entries) {
+      state.almanac[id] = { count, bestKg, totalCoins, crown: !!crown };
     }
   };
-  // One coherent day-3 story across all four shots: gear and almanac are
-  // lifetime (bought/caught on earlier days), the counted catch and coins
-  // earned are today's, and the coin balance follows earn-minus-spend
-  // (156 + 438 earned - 90 spoon = 504; 504 + 74 - 140 glow grub = 438).
-  state.day = 3;
-  state.gearLevels = { rod: 1, line: 1, reel: 2, lantern: 2 };
+  // One coherent day-5 story: lifetime almanac 19 of 24, gear rod/line/reel
+  // level 2 and lantern maxed, all 5 baits owned by night. Coin balance
+  // follows earn-minus-spend: cover 286; log 286+624-180 fly = 730;
+  // bite 730+88 = 818; shop 818+88-240 roe = 666. Contracts pay at day end.
+  state.day = 5;
+  state.gearLevels = { rod: 2, line: 2, reel: 2, lantern: 3 };
+  state.baitOwned = ['worm', 'spoon', 'glow', 'fly', 'roe'];
+  state.lifetimeCatches = 87;
+  state.biggestEver = { name: 'Old Granite Sturgeon', kg: 9.40 };
+  state.bestCombo = 5;
+  const almanac19 = [
+    ['glass-minnow', 6, 0.24, 31], ['ember-perch', 7, 1.12, 171],
+    ['petal-sunfish', 5, 0.74, 118], ['slate-trout', 4, 2.20, 342],
+    ['mossback-carp', 4, 3.10, 301], ['bramble-pike', 3, 4.10, 512],
+    ['dusk-catfish', 3, 4.60, 588], ['moon-carp', 2, 2.40, 402],
+    ['copper-bream', 5, 1.90, 331], ['lantern-eel', 2, 1.80, 356],
+    ['golden-koi', 2, 2.84, 741, true], ['kingfisher-bass', 4, 2.90, 612],
+    ['fern-dace', 5, 0.62, 104], ['cobalt-chub', 3, 1.90, 288],
+    ['silver-darter', 6, 0.48, 126], ['honey-gudgeon', 4, 0.90, 141],
+    ['velvet-tench', 2, 2.80, 326], ['storm-bass', 2, 3.60, 438],
+    ['aurora-trout', 1, 3.42, 513],
+  ];
+  const contractsAt = (catches, coins, perfect) => ([
+    { type: 'catches', label: 'Land 12 fish', target: 12, progress: catches, reward: 120, done: catches >= 12 },
+    { type: 'coins', label: 'Earn 800 coins', target: 800, progress: coins, reward: 150, done: coins >= 800 },
+    { type: 'perfect', label: '3 PERFECT hooks', target: 3, progress: perfect, reward: 140, done: perfect >= 3 },
+  ]);
   if (name === 'cover') {
     state.t = 12.4;
     state.hour = 6.15;
+    state.weatherId = 'mist';
     state.spotId = 'lilies';
     state.baitId = 'worm';
-    state.coins = 156;
-    state.dayCatches = 3;
-    state.dayKg = 2.1;
-    state.dayCoins = 74;
-    state.bestToday = { name: 'Ember Perch', kg: 1.12 };
-    seedAlmanac([['ember-perch', 3, 1.12, 96], ['petal-sunfish', 2, 0.74, 58], ['mossback-carp', 2, 3.1, 92]]);
+    state.coins = 286;
+    state.dayCatches = 4;
+    state.dayKg = 5.9;
+    state.dayCoins = 118;
+    state.combo = 3;
+    state.bestToday = { name: 'Mossback Carp', kg: 3.10 };
+    state.contracts = contractsAt(4, 118, 3);
+    seedAlmanac(almanac19);
     const koi = speciesById('golden-koi');
     state.fight = createFight(koi, 2.84, true, 0.62);
     Object.assign(state.fight, { distance: 0.42, tension: 0.68, strain: 0.22, stamina: 0.42 });
     state.bobber = { x: 940, y: 568, depth: 0.62 };
-    state.shotPose = { x: 856, y: 348, angle: -0.38, length: 236, airborne: true, surfaceY: 548 };
+    state.shotPose = { x: 856, y: 348, angle: -0.38, length: 252, airborne: true, surfaceY: 548 };
     state.mode = 'reeling';
     state.holding = true;
-    splash(856, 548, 46, 1.5);
+    splash(856, 548, 54, 1.6);
     for (const p of state.particles) { p.x += p.vx * 0.32; p.y += p.vy * 0.32 + 34; }
-    say('Golden Koi on the line!', '3 fish landed today · 74 coins earned · Lily Cove at dawn', 999);
+    say('Golden Koi on the line!', 'Day 5 · 4 fish · 118 coins earned · mist over Lily Cove', 999);
   } else if (name === 'bite') {
     state.t = 30.2;
     state.hour = 18.65;
+    state.weatherId = 'rain';
     state.spotId = 'channel';
     state.baitId = 'spoon';
-    state.baitOwned = ['worm', 'spoon'];
-    state.coins = 504;
-    state.dayCatches = 8;
-    state.dayKg = 11.6;
-    state.dayCoins = 512;
-    state.bestToday = { name: 'Golden Koi', kg: 2.84 };
-    const pike = speciesById('bramble-pike');
-    state.waitingFish = { species: pike, x: 752, y: 592, size: 234 };
+    state.coins = 818;
+    state.dayCatches = 12;
+    state.dayKg = 18.2;
+    state.dayCoins = 830;
+    state.combo = 2;
+    state.bestToday = { name: 'Aurora Trout', kg: 3.42 };
+    state.contracts = contractsAt(12, 830, 3);
+    seedAlmanac(almanac19);
+    const bass = speciesById('storm-bass');
+    state.waitingFish = { species: bass, x: 762, y: 592, size: 222 };
     state.bobber = { x: 884, y: 542, depth: 0.78 };
     state.mode = 'bite';
-    splash(884, 542, 8, 0.65);
+    splash(884, 542, 14, 0.8);
     for (const p of state.particles) { p.x += p.vx * 0.2; p.y += p.vy * 0.2 + 14; }
   } else if (name === 'log') {
     state.t = 44.0;
     state.hour = 11.2;
-    state.spotId = 'reeds';
-    state.coins = 504;
-    state.dayCatches = 8;
-    state.dayKg = 11.6;
-    state.dayCoins = 512;
-    state.bestToday = { name: 'Golden Koi', kg: 2.84 };
-    seedAlmanac([
-      ['glass-minnow', 4, 0.24, 22], ['ember-perch', 5, 1.12, 128],
-      ['petal-sunfish', 3, 0.74, 74], ['slate-trout', 2, 2.2, 176],
-      ['mossback-carp', 2, 3.1, 168], ['copper-bream', 3, 1.9, 142],
-      ['golden-koi', 1, 2.84, 369],
-    ]);
+    state.weatherId = 'clear';
+    state.spotId = 'falls';
+    state.baitId = 'fly';
+    state.coins = 730;
+    state.dayCatches = 11;
+    state.dayKg = 16.4;
+    state.dayCoins = 742;
+    state.bestToday = { name: 'Aurora Trout', kg: 3.42 };
+    state.contracts = contractsAt(11, 742, 3);
+    seedAlmanac(almanac19);
     state.mode = 'idle';
     state.panel = 'log';
   } else if (name === 'shop') {
     state.t = 58.6;
     state.hour = 20.6;
-    state.spotId = 'channel';
-    state.baitId = 'glow';
-    state.baitOwned = ['worm', 'spoon', 'glow'];
-    state.coins = 438;
-    state.dayCatches = 9;
-    state.dayKg = 13.2;
-    state.dayCoins = 586;
-    state.bestToday = { name: 'Golden Koi', kg: 2.84 };
-    seedAlmanac([
-      ['glass-minnow', 4, 0.24, 22], ['ember-perch', 5, 1.12, 128],
-      ['petal-sunfish', 3, 0.74, 74], ['slate-trout', 2, 2.2, 176],
-      ['mossback-carp', 2, 3.1, 168], ['copper-bream', 3, 1.9, 142],
-      ['golden-koi', 1, 2.84, 369],
-    ]);
+    state.weatherId = 'clear';
+    state.spotId = 'inlet';
+    state.baitId = 'roe';
+    state.coins = 666;
+    state.dayCatches = 13;
+    state.dayKg = 19.1;
+    state.dayCoins = 918;
+    state.bestToday = { name: 'Aurora Trout', kg: 3.42 };
+    state.contracts = contractsAt(13, 918, 3);
+    seedAlmanac(almanac19);
     state.mode = 'idle';
     state.panel = 'shop';
   }
 }
 
+loadGame();
+state.contracts = makeContracts(state.day);
 const shot = params.get('shot');
 if (shot) stageShot(shot);
 
