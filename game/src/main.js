@@ -1,821 +1,810 @@
-// main.js — Dawnlight Angler. One day of fishing on a mountain lake:
-// charge a cast, read the bobber, hook on the dive, then fight the fish
-// against line tension. Spots, hours, baits and gear decide what bites;
-// the log and shop show what the day was worth.
+// Reefwright — chart the reef, cast from the glass boat, stock the living
+// aquarium. Main loop, state, input and the fishing screen HUD.
+// Screens: fishing (side view) · chart (top-down) · aquarium · ledger.
 
-import { SPECIES, SPOTS, BAITS, GEAR, WEATHERS, CONTRACT_POOL, speciesById, pickSpecies, rollWeightKg, catchValueCoins, qualityOf, rarityOf } from './species-and-spots.js';
-import { paletteAtHour, DAY_END_HOUR } from './day-cycle.js';
-import { drawFish, fishMouthPoint } from './fish-painting.js';
-import { VIEW, drawBackdrop, drawDockAndAngler, drawSpotDressing, drawFishingLine, drawBobber, drawRipple, drawSplashParticles } from './scene-painting.js';
-import { castLanding, biteDelaySeconds, createFight, updateFight, fightFishPose } from './cast-and-reel.js';
-import { drawHud, drawControlStrip, drawPromptBanner, drawBiteMark, drawCastPowerMeter, drawTensionMeter, drawCatchCard, drawLogPanel, drawShopPanel, drawHelpPanel, drawDaySummary, drawTitleCard } from './panels-log-shop.js';
-import { ensureAudio, toggleMute, isMuted, lakeSounds, ambienceForHour } from './synth-audio.js';
+import { W, H, clamp, lerp, mulberry32, roundRect, pill, text, chip } from './canvas-helpers.js';
+import {
+  SPECIES, speciesById, NODES, nodeById, sailCost, WEATHERS, BAITS,
+  QUALITIES, QUALITY_COLORS, UPGRADES, makeOrders, tankCapacity, fuelCapacity,
+} from './reef-data.js';
+import { paintReefFish, fishMouth } from './fish-painting.js';
+import { paintSkyAndIslets, paintWaterAndReef, paintGlassBoat, splash, SURFACE_Y } from './lagoon-painting.js';
+import { paintChart } from './chart-painting.js';
+import { paintAquarium, paintLedger, orderReady } from './aquarium-ledger-painting.js';
+import { pickSpecies, rollWeight, rollQuality, createFight, stepFight } from './fight-simulation.js';
+import { ensureAudio, toggleMute, isMuted, sfx } from './synth-audio.js';
 
-const canvas = document.getElementById('lake-canvas');
+const canvas = document.getElementById('reef-canvas');
 const ctx = canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') || 7);
+const shot = params.get('shot');
+let rng = mulberry32(seed * 1000 + 17);
 
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+const SAVE_KEY = 'reefwright-save-v1';
+
+function freshState() {
+  return {
+    screen: 'fish',
+    day: 1,
+    clock: 8 * 60,
+    coins: 120,
+    dayStartCoins: 120,
+    orderIncome: 0,
+    spentToday: 0,
+    nodeId: 'bay',
+    selectedNodeId: 'crown',
+    fuel: 6,
+    fuelCap: 6,
+    baitId: 'shrimp',
+    gear: { rod: 0, line: 0, reel: 0, tank: 0, fuel: 0 },
+    tank: [],
+    orders: makeOrders(rng, 1),
+    weatherByNode: rollWeather(),
+    caughtToday: 0,
+    totalCaught: 0,
+    bestToday: null,
+    almanac: {},
+    phase: 'idle', // idle | charging | casting | waiting | bite | fight | caught | message
+    power: 0,
+    castT: 0,
+    bobberX: 760,
+    depth: 0.5,
+    biteTimer: 0,
+    biteWindow: 0,
+    nibbles: 0,
+    pendingSpecies: null,
+    fight: null,
+    hookGrade: 'GOOD',
+    lastCatch: null,
+    message: '',
+    messageT: 0,
+    banner: 'Hold SPACE to charge a cast · C opens the lagoon chart',
+    help: false,
+    reelTickT: 0,
   };
 }
-const rng = mulberry32(Number(params.get('seed') ?? (Math.random() * 1e9)) || 1);
 
-const state = {
-  mode: 'title', // title | idle | charging | flying | waiting | bite | reeling | caught
-  panel: null, // log | shop | help | dayend
-  t: 0,
-  day: 1,
-  hour: 6.1,
-  coins: 60,
-  dayCatches: 0,
-  dayKg: 0,
-  dayCoins: 0,
-  bestToday: null,
-  almanac: {},
-  gearLevels: { rod: 0, line: 0, reel: 0, lantern: 0 },
-  baitOwned: ['worm'],
-  baitId: 'worm',
-  spotId: 'reeds',
-  power: 0,
-  powerDir: 1,
-  bobber: { x: 880, y: 560, depth: 0.6 },
-  castFrom: { x: 0, y: 0 },
-  flyT: 0,
-  waitingFish: null,
-  biteIn: 0,
-  biteWindow: 0,
-  biteElapsed: 0,
-  nibbleAt: [],
-  fight: null,
-  catchCard: null,
-  caughtAt: 0,
-  message: null,
-  holding: false,
-  particles: [],
-  ripples: [],
-  regions: [],
-  reelClickIn: 0,
-  strainSoundIn: 0,
-  shotPose: null,
-  frozen: false,
-  weatherId: 'mist',
-  weatherUntilHour: 9,
-  contracts: [],
-  combo: 0,
-  bestCombo: 0,
-  perfectToday: 0,
-  speciesToday: {},
-  spotCatchesToday: {},
-  lifetimeCatches: 0,
-  biggestEver: null,
-  savedDay: 1,
-};
-window.__dawnlight = state;
-
-const spot = () => SPOTS.find((s) => s.id === state.spotId);
-const bait = () => BAITS.find((b) => b.id === state.baitId);
-const weather = () => WEATHERS.find((w) => w.id === state.weatherId) ?? WEATHERS[0];
-
-function makeContracts(day) {
-  const r = mulberry32(day * 7919 + 13);
-  const pool = [...CONTRACT_POOL];
-  const chosen = [];
-  for (let i = 0; i < 3 && pool.length; i++) {
-    const idx = Math.floor(r() * pool.length);
-    const def = pool.splice(idx, 1)[0];
-    const target = def.targets[Math.min(def.targets.length - 1, Math.floor(r() * def.targets.length) + (day > 3 ? 1 : 0))];
-    const spotDef = SPOTS[Math.floor(r() * SPOTS.length)];
-    chosen.push({
-      type: def.type, target, reward: def.reward, spotId: spotDef.id,
-      label: def.label(target, spotDef.name), progress: 0, done: false,
-    });
-  }
-  return chosen;
+function rollWeather() {
+  const map = {};
+  NODES.forEach((n) => { map[n.id] = WEATHERS[Math.floor(rng() * WEATHERS.length)]; });
+  return map;
 }
 
-function contractProgress() {
-  for (const c of state.contracts) {
-    if (c.type === 'catches') c.progress = state.dayCatches;
-    else if (c.type === 'coins') c.progress = state.dayCoins;
-    else if (c.type === 'perfect') c.progress = state.perfectToday;
-    else if (c.type === 'kg') c.progress = Math.floor(state.dayKg);
-    else if (c.type === 'species') c.progress = Object.keys(state.speciesToday).length;
-    else if (c.type === 'spot') c.progress = state.spotCatchesToday[c.spotId] ?? 0;
-    if (!c.done && c.progress >= c.target) {
-      c.done = true;
-      say('Contract complete!', `${c.label} — +${c.reward} coins at day end`, 3);
-      lakeSounds.catchChime(true);
-    }
-  }
-}
+let state = freshState();
 
-function contractLine() {
-  if (!state.contracts.length) return '';
-  const done = state.contracts.filter((c) => c.done).length;
-  const next = state.contracts.find((c) => !c.done);
-  return next
-    ? `Contracts ${done}/3 · ${next.label} ${Math.min(next.progress, next.target)}/${next.target}`
-    : 'Contracts 3/3 ✓ all paid at day end';
-}
-
-function saveGame() {
-  if (state.frozen) return;
+function save() {
+  if (shot) return;
   try {
-    localStorage.setItem('dawnlight-angler-save-v2', JSON.stringify({
-      day: state.day, coins: state.coins, almanac: state.almanac,
-      gearLevels: state.gearLevels, baitOwned: state.baitOwned, baitId: state.baitId,
-      lifetimeCatches: state.lifetimeCatches, biggestEver: state.biggestEver,
-      bestCombo: state.bestCombo,
-    }));
-  } catch { /* private mode: the lake forgets, the game goes on */ }
+    const { screen, phase, fight, pendingSpecies, ...keep } = state;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(keep));
+  } catch { /* private mode: play on without saving */ }
 }
 
-function loadGame() {
-  if (params.get('shot')) return;
+function load() {
+  if (shot) return;
   try {
-    const raw = localStorage.getItem('dawnlight-angler-save-v2');
+    const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return;
-    const save = JSON.parse(raw);
-    state.day = save.day ?? 1;
-    state.savedDay = state.day;
-    state.coins = save.coins ?? 60;
-    state.almanac = save.almanac ?? {};
-    state.gearLevels = save.gearLevels ?? state.gearLevels;
-    state.baitOwned = save.baitOwned ?? ['worm'];
-    state.baitId = save.baitId ?? 'worm';
-    state.lifetimeCatches = save.lifetimeCatches ?? 0;
-    state.biggestEver = save.biggestEver ?? null;
-    state.bestCombo = save.bestCombo ?? 0;
-  } catch { /* a corrupt save never sinks the boat */ }
+    const keep = JSON.parse(raw);
+    state = { ...freshState(), ...keep, screen: 'fish', phase: 'idle', fight: null };
+    state.banner = `Welcome back — Day ${state.day} on the lagoon. Hold SPACE to cast.`;
+  } catch { /* corrupted save: start fresh */ }
 }
 
-const bestLabel = () => (state.bestToday
-  ? `${state.bestToday.name} ${state.bestToday.kg.toFixed(2)} kg`
-  : 'none yet');
-
-function say(text, sub, seconds = 2.6) {
-  state.message = { text, sub, until: state.t + seconds };
+function clockLabel() {
+  const h = Math.floor(state.clock / 60);
+  const m = state.clock % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-function splash(x, y, count, power = 1) {
-  for (let i = 0; i < count; i++) {
-    const a = -Math.PI / 2 + (rng() - 0.5) * 1.5;
-    const v = (90 + rng() * 220) * power;
-    state.particles.push({
-      x, y,
-      vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-      r: 2 + rng() * 4.2, life: 0.75 + rng() * 0.5,
-    });
+function advanceClock(minutes) {
+  state.clock += minutes;
+  if (state.clock >= 18 * 60 + 30 && state.screen === 'fish' && state.phase === 'idle') {
+    state.screen = 'ledger';
+    state.banner = '';
+    sfx.day();
   }
-  state.ripples.push({ x, y: y + 4, r: 12, alpha: 0.85 });
-  state.ripples.push({ x, y: y + 4, r: 4, alpha: 0.7 });
+}
+
+function say(message, seconds = 2.4) {
+  state.message = message;
+  state.messageT = seconds;
 }
 
 // ---------- actions ----------
 
-function startCharging() {
-  state.mode = 'charging';
-  state.power = 0;
-  state.powerDir = 1;
+function effectiveSailCost(toId) {
+  const cost = sailCost(state.nodeId, toId);
+  if (toId === 'bay' && state.fuel < cost) return 0; // harbour tow home
+  return cost;
 }
 
-function releaseCast(rodTip) {
-  const landing = castLanding(state.power, state.gearLevels.rod);
-  state.bobber = { ...landing };
-  state.castFrom = { ...rodTip };
-  state.flyT = 0;
-  state.mode = 'flying';
-  state.hour = Math.min(DAY_END_HOUR, state.hour + 0.32);
-  lakeSounds.castWhoosh();
+function sail(toId = state.selectedNodeId) {
+  const cost = effectiveSailCost(toId);
+  if (cost > state.fuel || toId === state.nodeId) { sfx.denied(); return false; }
+  state.fuel -= cost;
+  state.nodeId = toId;
+  state.selectedNodeId = toId;
+  state.screen = 'fish';
+  state.phase = 'idle';
+  advanceClock(35);
+  say(`Anchored at ${nodeById[toId].name} · ${state.weatherByNode[toId].name}`, 3);
+  sfx.sail();
+  save();
+  return true;
 }
 
-function bobberLanded() {
-  const s = spot();
-  const inSweet = state.bobber.depth >= s.sweetMin && state.bobber.depth <= s.sweetMax;
-  const species = pickSpecies(rng, state.spotId, state.hour, state.baitId, state.bobber.depth, state.gearLevels.lantern, state.weatherId);
-  state.waitingFish = {
-    species,
-    x: state.bobber.x + 330,
-    y: state.bobber.y + 52,
-    size: 120 + Math.min(150, species.maxKg * 34),
-  };
-  state.biteIn = biteDelaySeconds(rng, state.baitId, state.hour, state.gearLevels.lantern, inSweet);
-  state.nibbleAt = [state.biteIn * 0.45, state.biteIn * 0.75];
-  state.mode = 'waiting';
-  splash(state.bobber.x, state.bobber.y, 16, 0.7);
-  lakeSounds.bobberSplash(false);
-  if (inSweet) say('Sweet depth', `${s.name} · ${s.depthLabel} — something will find that`, 1.8);
+function deliverOrder(index) {
+  const order = state.orders[index];
+  if (!order || !orderReady(state, order)) { sfx.denied(); return false; }
+  let need = order.count;
+  state.tank = state.tank.filter((fish) => {
+    if (need > 0 && fish.speciesId === order.speciesId && fish.quality >= order.minQuality) {
+      need -= 1;
+      return false;
+    }
+    return true;
+  });
+  order.status = 'done';
+  state.coins += order.reward;
+  state.orderIncome += order.reward;
+  advanceClock(10);
+  say(`Order delivered: +${order.reward} coins`, 3);
+  sfx.coin();
+  save();
+  return true;
 }
 
-function beginBite() {
-  state.mode = 'bite';
-  state.biteElapsed = 0;
-  state.biteWindow = state.waitingFish.species.fight > 1 ? 0.82 : 0.98;
-  splash(state.bobber.x, state.bobber.y, 22, 0.9);
-  lakeSounds.biteAlarm();
-}
-
-function hookFish() {
-  const perfect = state.biteElapsed <= 0.32;
-  const species = state.waitingFish.species;
-  const kg = rollWeightKg(rng, species, perfect);
-  state.fight = createFight(species, kg, perfect, state.bobber.depth);
-  state.mode = 'reeling';
-  splash(state.bobber.x, state.bobber.y, perfect ? 42 : 28, 1.15);
-  lakeSounds.hookSet(perfect);
-  say(perfect ? 'PERFECT HOOK!' : 'Hooked!', `${species.name} — keep the tension in the green`, 1.7);
-}
-
-function landFish() {
-  const { species, kg, perfectHook } = state.fight;
-  if (perfectHook) {
-    state.combo += 1;
-    state.perfectToday += 1;
-    state.bestCombo = Math.max(state.bestCombo, state.combo);
-  } else {
-    state.combo = 0;
-  }
-  const quality = qualityOf(species, kg);
-  const coins = catchValueCoins(species, kg, Math.max(0, state.combo - 1));
-  const rec = state.almanac[species.id] ?? { count: 0, bestKg: 0, totalCoins: 0 };
-  const isRecord = kg > rec.bestKg && rec.count > 0;
-  const isNewSpecies = rec.count === 0;
-  if (quality.id === 'crown') rec.crown = true;
-  rec.count += 1;
-  rec.bestKg = Math.max(rec.bestKg, kg);
-  rec.totalCoins += coins;
-  state.almanac[species.id] = rec;
-  state.coins += coins;
-  state.dayCatches += 1;
-  state.dayKg += kg;
-  state.dayCoins += coins;
-  if (!state.bestToday || kg > state.bestToday.kg) state.bestToday = { name: species.name, kg };
-  state.speciesToday[species.id] = true;
-  state.spotCatchesToday[state.spotId] = (state.spotCatchesToday[state.spotId] ?? 0) + 1;
-  state.lifetimeCatches += 1;
-  if (!state.biggestEver || kg > state.biggestEver.kg) state.biggestEver = { name: species.name, kg };
-  state.catchCard = { species, kg, coins, perfect: perfectHook, isRecord, quality, combo: state.combo, isNewSpecies, wiggle: 2 };
-  contractProgress();
-  saveGame();
-  if (isNewSpecies) say(`New species! ${species.name}`, `${rarityOf(species)} · ${species.blurb}`, 3.4);
-  else if (species.legendary) say(`LEGENDARY! ${species.name}`, species.blurb, 3.4);
-  state.caughtAt = state.t;
-  state.mode = 'caught';
-  state.hour = Math.min(DAY_END_HOUR, state.hour + 0.18);
-  splash(520, 512, 54, 1.5);
-  lakeSounds.bobberSplash(true);
-  lakeSounds.catchChime(coins >= 120);
-  setTimeout(() => lakeSounds.coinClink(), 420);
-}
-
-function loseFish(kind) {
-  state.combo = 0;
-  const name = state.fight?.species.name ?? 'It';
-  state.fight = null;
-  state.mode = 'idle';
-  if (kind === 'snapped') {
-    lakeSounds.lineSnap();
-    say('The line snapped!', `${name} was too much — ease off during surges, or buy stronger line`, 3);
-  } else if (kind === 'escaped') {
-    say('It ran out the spool…', `${name} took all the line. Reel more, rest less`, 3);
-  } else {
-    say('It slipped away…', 'Press the moment the bobber dives and the ! appears', 2.6);
-  }
-}
-
-function changeSpot(id) {
-  if (state.mode === 'reeling' || state.mode === 'bite') return;
-  state.spotId = id;
-  state.mode = 'idle';
-  state.waitingFish = null;
-  lakeSounds.uiTick();
-  say(spot().name, spot().note, 2.4);
-}
-
-function cycleBait() {
-  const owned = BAITS.filter((b) => state.baitOwned.includes(b.id));
-  const i = owned.findIndex((b) => b.id === state.baitId);
-  state.baitId = owned[(i + 1) % owned.length].id;
-  lakeSounds.uiTick();
-  say(`Bait: ${bait().name}`, bait().note, 2.2);
-}
-
-function buyGear(id) {
-  const gear = GEAR.find((g) => g.id === id);
-  const lvl = state.gearLevels[id];
-  if (lvl >= 3) return;
-  const price = gear.prices[lvl + 1];
-  if (state.coins < price) { lakeSounds.deniedBuzz(); return; }
-  state.coins -= price;
-  state.gearLevels[id] = lvl + 1;
-  lakeSounds.buyThunk();
-  saveGame();
-  setTimeout(() => lakeSounds.coinClink(), 120);
-}
-
-function buyBait(id) {
-  const b = BAITS.find((x) => x.id === id);
-  if (state.baitOwned.includes(id) || state.coins < b.price) { lakeSounds.deniedBuzz(); return; }
-  state.coins -= b.price;
-  state.baitOwned.push(id);
-  state.baitId = id;
-  lakeSounds.buyThunk();
-  saveGame();
+function buyUpgrade(id) {
+  const up = UPGRADES.find((u) => u.id === id);
+  const lvl = state.gear[id];
+  if (!up || lvl >= 3 || state.coins < up.prices[lvl]) { sfx.denied(); return false; }
+  state.coins -= up.prices[lvl];
+  state.spentToday += up.prices[lvl];
+  state.gear[id] += 1;
+  state.fuelCap = fuelCapacity(state.gear);
+  say(`${up.name} upgraded to level ${state.gear[id]}`, 2.6);
+  sfx.buy();
+  save();
+  return true;
 }
 
 function nextDay() {
-  const contractPay = state.contracts.filter((c) => c.done).reduce((a, c) => a + c.reward, 0);
-  state.coins += contractPay;
   state.day += 1;
-  state.hour = 5.6;
-  state.dayCatches = 0;
-  state.dayKg = 0;
-  state.dayCoins = 0;
+  state.clock = 8 * 60;
+  state.dayStartCoins = state.coins;
+  state.orderIncome = 0;
+  state.spentToday = 0;
+  state.caughtToday = 0;
   state.bestToday = null;
-  state.perfectToday = 0;
-  state.speciesToday = {};
-  state.spotCatchesToday = {};
-  state.combo = 0;
-  state.contracts = makeContracts(state.day);
-  state.weatherId = WEATHERS[Math.floor(rng() * WEATHERS.length)].id;
-  state.weatherUntilHour = 9 + rng() * 3;
-  state.panel = null;
-  state.mode = 'idle';
-  saveGame();
-  say(`Day ${state.day} dawns — ${weather().name}`,
-    `${contractPay ? `Contracts paid +${contractPay} coins. ` : ''}${weather().note}`, 3.4);
+  state.fuelCap = fuelCapacity(state.gear);
+  state.fuel = state.fuelCap;
+  state.orders = makeOrders(rng, state.day);
+  state.weatherByNode = rollWeather();
+  state.screen = 'chart';
+  state.phase = 'idle';
+  say(`Day ${state.day}: fresh visitor orders on the chart`, 3.4);
+  sfx.day();
+  save();
+}
+
+function beginCharge() {
+  if (state.screen !== 'fish' || state.phase !== 'idle') return;
+  ensureAudio();
+  state.phase = 'charging';
+  state.power = 0;
+  state.banner = '';
+}
+
+function releaseCast() {
+  if (state.phase !== 'charging') return;
+  state.phase = 'casting';
+  state.castT = 0;
+  state.depth = 0.15 + state.power * 0.8;
+  state.bobberX = 660 + state.power * 470;
+  advanceClock(18);
+  sfx.cast();
+}
+
+function startWaiting() {
+  const weather = state.weatherByNode[state.nodeId];
+  const bait = BAITS.find((b) => b.id === state.baitId);
+  state.pendingSpecies = pickSpecies(rng, state.nodeId, state.depth, state.baitId);
+  state.biteTimer = (2.6 + rng() * 3.4) / (weather.bite * bait.bite);
+  state.nibbles = 0;
+  state.phase = 'waiting';
+  sfx.splash();
+}
+
+function hook() {
+  if (state.phase !== 'bite') return;
+  const sp = state.pendingSpecies;
+  state.hookGrade = state.biteWindow > 0.45 ? 'PERFECT' : 'GOOD';
+  const kg = rollWeight(rng, sp);
+  state.fight = createFight(sp, kg, state.gear, state.weatherByNode[state.nodeId]);
+  state.phase = 'fight';
+  say(`${state.hookGrade} hook! ${sp.name} on the line`, 2);
+  sfx.hook();
+}
+
+function landFish() {
+  const fight = state.fight;
+  const sp = speciesById[fight.speciesId];
+  const quality = rollQuality(rng, state.hookGrade, fight.strain, fight.seconds);
+  const fish = { speciesId: sp.id, kg: fight.kg, quality };
+  state.caughtToday += 1;
+  state.totalCaught += 1;
+  const entry = state.almanac[sp.id] || { count: 0, bestKg: 0 };
+  entry.count += 1;
+  entry.bestKg = Math.max(entry.bestKg, fight.kg);
+  state.almanac[sp.id] = entry;
+  if (!state.bestToday || fight.kg > state.bestToday.kg) state.bestToday = fish;
+  let note;
+  if (state.tank.length < tankCapacity(state.gear)) {
+    state.tank.push(fish);
+    note = `Into the living aquarium · ${state.tank.length} / ${tankCapacity(state.gear)}`;
+    const readyIdx = state.orders.findIndex((o) => orderReady(state, o));
+    if (readyIdx >= 0) note += ' · a visitor order is ready!';
+  } else {
+    const coins = Math.round(sp.value * 0.5);
+    state.coins += coins;
+    note = `Tank full — released at the reef for ${coins} coins`;
+  }
+  state.lastCatch = { ...fish, note };
+  state.phase = 'caught';
+  state.messageT = 3.2;
+  state.fight = null;
+  sfx.caught();
+  save();
+}
+
+function loseFish(kind) {
+  const sp = speciesById[state.fight.speciesId];
+  say(kind === 'snapped'
+    ? `The line snapped — the ${sp.name} keeps the jig. Ease off during surges!`
+    : `The ${sp.name} shook free and vanished into the reef.`, 3.2);
+  state.fight = null;
+  state.phase = 'message';
+  state.messageT = 2.2;
+  sfx.snap();
+}
+
+// ---------- update ----------
+
+let holding = false;
+let time = 0;
+
+function update(dt) {
+  time += dt;
+  if (state.messageT > 0) state.messageT -= dt;
+  if (state.phase === 'charging') {
+    state.power = clamp(state.power + dt / 1.05, 0, 1);
+  } else if (state.phase === 'casting') {
+    state.castT += dt / 0.72;
+    if (state.castT >= 1) startWaiting();
+  } else if (state.phase === 'waiting') {
+    state.biteTimer -= dt;
+    const nibbleAt = [0.62, 0.34, 0.14];
+    if (state.nibbles < 3 && state.biteTimer < nibbleAt[state.nibbles] * 4) {
+      state.nibbles += 1;
+      sfx.nibble();
+    }
+    if (state.biteTimer <= 0) {
+      state.phase = 'bite';
+      state.biteWindow = 0.9;
+      sfx.bite();
+    }
+  } else if (state.phase === 'bite') {
+    state.biteWindow -= dt;
+    if (state.biteWindow <= 0) {
+      say('Too slow — the fish stole the bait.', 2.2);
+      state.phase = 'message';
+      state.messageT = 1.6;
+    }
+  } else if (state.phase === 'fight' && state.fight) {
+    const wasPhase = state.fight.phase;
+    stepFight(state.fight, dt, holding);
+    if (state.fight.phase === 'surge' && wasPhase !== 'surge') sfx.surge();
+    if (holding) {
+      state.reelTickT -= dt;
+      if (state.reelTickT <= 0) { state.reelTickT = 0.14; sfx.reelTick(); }
+    }
+    if (state.fight.outcome === 'landed') landFish();
+    else if (state.fight.outcome) loseFish(state.fight.outcome);
+  } else if (state.phase === 'caught' || state.phase === 'message') {
+    if (state.messageT <= 0) {
+      state.phase = 'idle';
+      if (state.clock >= 18 * 60 + 30) { state.screen = 'ledger'; sfx.day(); }
+    }
+  }
+}
+
+// ---------- fishing screen painting ----------
+
+let buttons = [];
+
+function paintHud() {
+  // Title badge.
+  pill(ctx, 24, 20, 252, 62, 'rgba(8,51,68,0.88)');
+  text(ctx, 'REEFWRIGHT', 44, 44, 27, '#ffffff', 'left', 800);
+  text(ctx, 'chart · cast · stock the aquarium', 44, 68, 14.5, '#a5e3f0', 'left', 700);
+  let x = 292;
+  x += chip(ctx, x, 22, 'Day', `${state.day} · ${clockLabel()}`, '#0e7490') + 10;
+  x += chip(ctx, x, 22, 'Coins', `${state.coins}`, '#f59e0b') + 10;
+  x += chip(ctx, x, 22, 'Caught today', `${state.caughtToday}`, '#e4572e') + 10;
+  x += chip(ctx, x, 22, 'Tank', `${state.tank.length}/${tankCapacity(state.gear)}`, '#15936b') + 10;
+  chip(ctx, x, 22, 'Fuel', `${state.fuel}/${state.fuelCap}`, '#7c3aed');
+  // Node + weather plate.
+  const node = nodeById[state.nodeId];
+  const weather = state.weatherByNode[state.nodeId];
+  ctx.font = '800 21px "Trebuchet MS", Verdana, sans-serif';
+  const nameW = ctx.measureText(node.name).width;
+  ctx.font = '700 17px "Trebuchet MS", Verdana, sans-serif';
+  const weatherW = ctx.measureText(`· ${weather.name}`).width;
+  pill(ctx, 24, 94, nameW + weatherW + 58, 44, 'rgba(255,255,255,0.92)', 'rgba(8,80,100,0.25)');
+  text(ctx, node.name, 44, 117, 21, '#083344', 'left', 800);
+  text(ctx, `· ${weather.name}`, 44 + nameW + 14, 117, 17, '#0e7490', 'left', 700);
+}
+
+function paintNavButtons() {
+  const items = [
+    ['Chart  C', 'chart'], ['Aquarium  A', 'tank'], ['Ledger  L', 'ledger'],
+  ];
+  items.forEach(([label, screen], i) => {
+    const x = 952 + i * 0; // stacked at right edge below HUD
+    const y = 76 + i * 52;
+    const bx = 1116;
+    pill(ctx, bx, y, 140, 42, 'rgba(255,255,255,0.94)', 'rgba(8,80,100,0.3)');
+    text(ctx, label, bx + 70, y + 22, 18, '#083344', 'center', 800);
+    buttons.push({ x: bx, y, w: 140, h: 42, action: 'screen', screen });
+    void x;
+  });
+}
+
+function paintBaitBar() {
+  text(ctx, 'BAIT', 36, 622, 15, '#ffffff', 'left', 800);
+  BAITS.forEach((bait, i) => {
+    const x = 24 + i * 150;
+    const active = state.baitId === bait.id;
+    pill(ctx, x, 638, 140, 44, active ? '#e4572e' : 'rgba(8,51,68,0.82)');
+    text(ctx, `${i + 1} ${bait.name}`, x + 70, 661, 16.5, '#ffffff', 'center', 800);
+    buttons.push({ x, y: 638, w: 140, h: 44, action: 'bait', id: bait.id });
+  });
+}
+
+function paintPowerMeter() {
+  const x = 520; const y = 648; const w = 420; const h = 30;
+  pill(ctx, x - 14, y - 34, w + 28, 82, 'rgba(8,51,68,0.88)');
+  text(ctx, 'CAST POWER → DEPTH', x + w / 2, y - 16, 16, '#a5e3f0', 'center', 800);
+  roundRect(ctx, x, y, w, h, 15);
+  const grad = ctx.createLinearGradient(x, 0, x + w, 0);
+  grad.addColorStop(0, '#7fe7dc');
+  grad.addColorStop(0.55, '#22b8cf');
+  grad.addColorStop(1, '#075e86');
+  ctx.fillStyle = grad;
+  ctx.fill();
+  // Sweet band widens with the rod.
+  const sweetW = 0.16 + state.gear.rod * 0.045;
+  ctx.fillStyle = 'rgba(255,210,61,0.85)';
+  ctx.fillRect(x + w * (0.52 - sweetW / 2), y, w * sweetW, h);
+  const px = x + state.power * w;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#083344';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(px, y + h / 2, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  text(ctx, 'shallows', x + 44, y + h + 16, 14.5, '#ffffff', 'center', 700);
+  text(ctx, 'reef', x + w * 0.52, y + h + 16, 14.5, '#ffd23d', 'center', 800);
+  text(ctx, 'deep', x + w - 36, y + h + 16, 14.5, '#ffffff', 'center', 700);
+}
+
+function paintTensionBar(fight) {
+  const x = 430; const y = 640; const w = 520; const h = 34;
+  pill(ctx, x - 16, y - 40, w + 32, 96, 'rgba(8,51,68,0.9)');
+  text(ctx, 'LINE TENSION — hold to reel in the green, release on a surge',
+    x + w / 2, y - 20, 16.5, '#a5e3f0', 'center', 800);
+  roundRect(ctx, x, y, w, h, 17);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fill();
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(x, y, w * 0.36, h);
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(x + w * 0.36, y, w * 0.44, h);
+  ctx.fillStyle = '#ef4444';
+  ctx.fillRect(x + w * 0.8, y, w * 0.2, h);
+  roundRect(ctx, x, y, w, h, 17);
+  ctx.strokeStyle = 'rgba(8,51,68,0.6)';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  const px = x + clamp(fight.tension, 0, 100) / 100 * w;
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#083344';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.arc(px, y + h / 2, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  text(ctx, `${Math.round(fight.distance)} m`, x + w + 52, y + h / 2, 20, '#ffffff', 'center', 800);
+  if (fight.strain > 4) {
+    text(ctx, `line strain ${Math.round(fight.strain)}%`, x + w / 2, y + h + 18, 15.5, '#fca5a5', 'center', 800);
+  }
+}
+
+function paintCaughtCard() {
+  const fish = state.lastCatch;
+  if (!fish) return;
+  const sp = speciesById[fish.speciesId];
+  const x = 742; const y = 196; const w = 452; const h = 252;
+  roundRect(ctx, x, y, w, h, 22);
+  ctx.fillStyle = 'rgba(255,253,244,0.97)';
+  ctx.fill();
+  ctx.strokeStyle = QUALITY_COLORS[fish.quality];
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  pill(ctx, x + 24, y + 22, 150, 36, QUALITY_COLORS[fish.quality]);
+  text(ctx, `${QUALITIES[fish.quality].toUpperCase()} CATCH`, x + 99, y + 41, 17, '#ffffff', 'center', 800);
+  text(ctx, `Caught today: ${state.caughtToday}`, x + w - 24, y + 41, 18, '#5b7a86', 'right', 800);
+  paintReefFish(ctx, sp, x + 128, y + 128, 190, 1, time);
+  text(ctx, sp.name, x + 238, y + 104, 27, '#083344', 'left', 800);
+  text(ctx, `${fish.kg.toFixed(2)} kg · ${sp.rarity}`, x + 238, y + 138, 20, '#0e7490', 'left', 700);
+  text(ctx, fish.note, x + 24, y + h - 34, 17.5, '#33565f', 'left', 700);
+}
+
+function paintFishing() {
+  const weather = state.weatherByNode[state.nodeId];
+  paintSkyAndIslets(ctx, time, weather.id);
+  paintWaterAndReef(ctx, time, state.nodeId);
+
+  const bend = state.phase === 'fight' && state.fight
+    ? clamp(state.fight.tension / 100, 0, 1)
+    : state.phase === 'charging' ? state.power * 0.35 : 0;
+  const swing = state.phase === 'casting' ? Math.sin(state.castT * Math.PI) * -0.55 : 0;
+  const boat = paintGlassBoat(ctx, time, bend, swing);
+
+  // Line + bobber / fish by phase.
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 2.6;
+  if (state.phase === 'casting') {
+    const t = state.castT;
+    const bx = lerp(boat.tipX, state.bobberX, t);
+    const by = lerp(boat.tipY, SURFACE_Y + 4, t) - Math.sin(t * Math.PI) * 130;
+    ctx.beginPath(); ctx.moveTo(boat.tipX, boat.tipY);
+    ctx.quadraticCurveTo((boat.tipX + bx) / 2, Math.min(boat.tipY, by) - 40, bx, by);
+    ctx.stroke();
+    paintBobber(bx, by);
+  } else if (state.phase === 'waiting' || state.phase === 'bite') {
+    const dive = state.phase === 'bite' ? 17 : Math.sin(time * 3.2) * 3.5 + state.nibbles * 2;
+    const bx = state.bobberX;
+    const by = SURFACE_Y + 2 + dive;
+    ctx.beginPath(); ctx.moveTo(boat.tipX, boat.tipY);
+    ctx.quadraticCurveTo((boat.tipX + bx) / 2, SURFACE_Y - 66, bx, by - 8);
+    ctx.stroke();
+    // The approaching shadow, nose to the bait.
+    const sp = state.pendingSpecies;
+    if (sp) {
+      const approach = state.phase === 'bite' ? 0 : clamp(1 - state.biteTimer / 5, 0, 1);
+      const fx = bx + 190 - approach * 150;
+      paintReefFish(ctx, sp, fx, SURFACE_Y + 74, 190, -1, time, { alpha: 0.55 });
+    }
+    paintBobber(bx, by);
+    if (state.phase === 'bite') {
+      splash(ctx, bx, SURFACE_Y + 4, time, 0.8);
+      ctx.save();
+      ctx.translate(bx + 6, SURFACE_Y - 92);
+      ctx.rotate(Math.sin(time * 18) * 0.08);
+      pill(ctx, -118, -34, 236, 62, '#e4572e');
+      text(ctx, 'BITE!  PRESS SPACE', 0, -2, 24, '#ffffff', 'center', 800);
+      ctx.restore();
+    }
+  } else if (state.phase === 'fight' && state.fight) {
+    const fight = state.fight;
+    const sp = speciesById[fight.speciesId];
+    const fx = lerp(648, 1010, clamp(fight.distance / 100, 0, 1));
+    const leap = Math.max(0, Math.sin(time * 2.1)) ** 2;
+    const fy = SURFACE_Y + 88 - leap * 118;
+    const angle = -0.34 + leap * 0.3 + Math.sin(time * 7) * 0.05;
+    const len = clamp(150 + fight.kg * 62, 170, 390);
+    const mouth = fishMouth(sp, fx, fy, len, -1, angle);
+    ctx.strokeStyle = fight.tension > 80 ? '#fca5a5' : 'rgba(255,255,255,0.98)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.moveTo(boat.tipX, boat.tipY); ctx.lineTo(mouth.x, mouth.y); ctx.stroke();
+    splash(ctx, fx, SURFACE_Y + 6, time, 1.15);
+    paintReefFish(ctx, sp, fx, fy, len, -1, time, { angle });
+    // Name plate over the fish.
+    const label = `${sp.name} · ~${fight.kg.toFixed(1)} kg`;
+    ctx.font = '800 20px "Trebuchet MS", Verdana, sans-serif';
+    const lw = ctx.measureText(label).width + 36;
+    pill(ctx, fx - lw / 2, fy - len * 0.34 - 44, lw, 40, 'rgba(8,51,68,0.9)');
+    text(ctx, label, fx, fy - len * 0.34 - 23, 20, '#ffffff', 'center', 800);
+    if (fight.phase === 'warn') {
+      pill(ctx, 470, 150, 340, 48, '#f59e0b');
+      text(ctx, 'SURGE INCOMING — EASE OFF!', 640, 175, 21, '#ffffff', 'center', 800);
+    } else if (fight.phase === 'surge') {
+      pill(ctx, 520, 150, 240, 48, '#dc2626');
+      text(ctx, 'SURGING!', 640, 175, 24, '#ffffff', 'center', 800);
+    }
+  } else if (state.phase === 'idle' || state.phase === 'charging') {
+    // Resting bobber by the boat.
+    const bx = boat.tipX + 66;
+    const by = SURFACE_Y + 4 + Math.sin(time * 2.6) * 3;
+    ctx.beginPath(); ctx.moveTo(boat.tipX, boat.tipY);
+    ctx.quadraticCurveTo(boat.tipX + 40, SURFACE_Y - 60, bx, by - 8);
+    ctx.stroke();
+    paintBobber(bx, by);
+  }
+
+  paintHud();
+  paintNavButtons();
+  if (state.phase !== 'fight') paintBaitBar();
+  if (state.phase === 'charging') paintPowerMeter();
+  if (state.phase === 'fight' && state.fight) paintTensionBar(state.fight);
+  if (state.phase === 'caught') paintCaughtCard();
+
+  if (state.banner && state.phase === 'idle') {
+    pill(ctx, 340, 596, 600, 44, 'rgba(8,51,68,0.9)');
+    text(ctx, state.banner, 640, 619, 19, '#ffffff', 'center', 700);
+  } else if (state.phase === 'idle') {
+    pill(ctx, 430, 596, 420, 44, 'rgba(8,51,68,0.85)');
+    text(ctx, 'Hold SPACE to cast · C chart · A aquarium', 640, 619, 18.5, '#ffffff', 'center', 700);
+  } else if (state.phase === 'waiting') {
+    pill(ctx, 480, 596, 320, 44, 'rgba(8,51,68,0.85)');
+    text(ctx, 'Watch the bobber…', 640, 619, 19, '#ffffff', 'center', 700);
+  }
+  if (state.message && state.messageT > 0 && state.phase !== 'caught') {
+    ctx.font = '800 20px "Trebuchet MS", Verdana, sans-serif';
+    const mw = ctx.measureText(state.message).width + 44;
+    pill(ctx, 640 - mw / 2, 146, mw, 46, 'rgba(255,253,244,0.96)', 'rgba(8,80,100,0.35)');
+    text(ctx, state.message, 640, 170, 20, '#083344', 'center', 800);
+  }
+}
+
+function paintBobber(x, y) {
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e4572e';
+  ctx.beginPath(); ctx.arc(x, y, 13, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#083344';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#083344';
+  ctx.beginPath(); ctx.moveTo(x, y - 13); ctx.lineTo(x, y - 26); ctx.stroke();
+  ctx.fillStyle = '#ffd23d';
+  ctx.beginPath(); ctx.arc(x, y - 29, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function paintHelp() {
+  ctx.fillStyle = 'rgba(6,40,56,0.72)';
+  ctx.fillRect(0, 0, W, H);
+  const x = 290; const y = 92; const w = 700; const h = 536;
+  roundRect(ctx, x, y, w, h, 24);
+  ctx.fillStyle = '#fffdf4';
+  ctx.fill();
+  text(ctx, 'HOW TO PLAY REEFWRIGHT', x + w / 2, y + 52, 32, '#083344', 'center', 800);
+  const lines = [
+    ['C — Lagoon chart', 'Pick the next reef. Fuel limits the day\'s route; each reef has its own fish and weather.'],
+    ['Hold SPACE / mouse', 'Charge the cast. Power sets depth: shallows, reef band, or deep water.'],
+    ['BITE! — press SPACE', 'Hook fast for a PERFECT hook and better quality.'],
+    ['Hold to reel', 'Keep tension in the green. Release before a surge or the line strains and snaps.'],
+    ['A — Living aquarium', 'Every landed fish swims in your tank. Deliver visitor orders for coins.'],
+    ['L — Day ledger', 'See what the day paid and upgrade rod, line, reel, tank and fuel.'],
+    ['1 / 2 / 3 — Bait', 'Shrimp for fast bites, squid for size, pearl jig for rare fish.'],
+    ['M — Mute · H — Help', 'Progress saves in your browser between visits.'],
+  ];
+  lines.forEach(([head, body], i) => {
+    const ly = y + 112 + i * 54;
+    text(ctx, head, x + 44, ly, 20, '#e4572e', 'left', 800);
+    text(ctx, body, x + 44, ly + 26, 17.5, '#33565f', 'left', 600);
+  });
+}
+
+function draw() {
+  buttons = [];
+  if (state.screen === 'chart') paintChart(ctx, state, time, buttons);
+  else if (state.screen === 'tank') paintAquarium(ctx, state, time, buttons);
+  else if (state.screen === 'ledger') paintLedger(ctx, state, time, buttons);
+  else paintFishing();
+  if (state.help) paintHelp();
+  if (isMuted()) {
+    pill(ctx, 24, 664, 110, 38, 'rgba(8,51,68,0.85)');
+    text(ctx, 'Muted · M', 79, 684, 16, '#ffffff', 'center', 700);
+  }
 }
 
 // ---------- input ----------
 
-let lastRodTip = { x: 560, y: 210 };
-
-function press() {
+function pressAction() {
   ensureAudio();
-  if (state.panel === 'dayend') { nextDay(); return; }
-  if (state.panel) return;
-  state.holding = true;
-  if (state.mode === 'title') {
-    state.mode = 'idle';
-    say('Reed Shallows, first light', 'Hold SPACE or mouse to charge your cast', 3);
-  } else if (state.mode === 'idle') {
-    startCharging();
-  } else if (state.mode === 'bite') {
-    hookFish();
-  } else if (state.mode === 'waiting') {
-    state.mode = 'idle';
-    state.waitingFish = null;
-    say('Reeled in empty', 'Wait for the bobber to dive and the ! to appear', 2.2);
-  } else if (state.mode === 'caught' && state.t - state.caughtAt > 0.7) {
-    state.mode = 'idle';
-    state.catchCard = null;
-    state.fight = null;
+  if (state.screen !== 'fish') return;
+  if (state.phase === 'idle') beginCharge();
+  else if (state.phase === 'bite') hook();
+  else if (state.phase === 'caught' || state.phase === 'message') state.messageT = 0;
+}
+
+function releaseAction() {
+  if (state.screen !== 'fish') return;
+  if (state.phase === 'charging') releaseCast();
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.repeat) return;
+  const key = event.key.toLowerCase();
+  if (key === ' ') { event.preventDefault(); holding = true; pressAction(); }
+  else if (key === 'c') { state.screen = state.screen === 'chart' ? 'fish' : 'chart'; ensureAudio(); }
+  else if (key === 'a') { state.screen = state.screen === 'tank' ? 'fish' : 'tank'; ensureAudio(); }
+  else if (key === 'l') { state.screen = state.screen === 'ledger' ? 'fish' : 'ledger'; ensureAudio(); }
+  else if (key === 'f' || key === 'escape') state.screen = 'fish';
+  else if (key === 'm') toggleMute();
+  else if (key === 'h') state.help = !state.help;
+  else if (key === 'enter' && state.screen === 'chart') sail();
+  else if (['1', '2', '3', '4'].includes(key)) {
+    const idx = Number(key) - 1;
+    if (state.screen === 'tank') deliverOrder(idx);
+    else if (BAITS[idx]) state.baitId = BAITS[idx].id;
+  } else if (state.screen === 'chart' && (key === 'arrowright' || key === 'arrowleft' || key === 'tab')) {
+    event.preventDefault();
+    const ids = NODES.map((n) => n.id);
+    const cur = ids.indexOf(state.selectedNodeId);
+    const next = (cur + (key === 'arrowleft' ? -1 : 1) + ids.length) % ids.length;
+    state.selectedNodeId = ids[next];
   }
-}
-
-function release() {
-  const wasHolding = state.holding;
-  state.holding = false;
-  if (wasHolding && state.mode === 'charging' && !state.panel) releaseCast(lastRodTip);
-}
-
-window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
-  const key = e.key.toLowerCase();
-  if (key === ' ' || key === 'enter') {
-    e.preventDefault();
-    press();
-  } else if (key === '1') changeSpot('reeds');
-  else if (key === '2') changeSpot('channel');
-  else if (key === '3') changeSpot('lilies');
-  else if (key === '4') changeSpot('falls');
-  else if (key === '5') changeSpot('inlet');
-  else if (key === 'b') cycleBait();
-  else if (key === 'l') { ensureAudio(); state.panel = state.panel === 'log' ? null : 'log'; }
-  else if (key === 's') { ensureAudio(); state.panel = state.panel === 'shop' ? null : 'shop'; }
-  else if (key === 'h') { ensureAudio(); state.panel = state.panel === 'help' ? null : 'help'; }
-  else if (key === 'm') { ensureAudio(); toggleMute(); }
-  else if (key === 'escape') state.panel = null;
 });
-window.addEventListener('keyup', (e) => {
-  if (e.key === ' ') release();
+window.addEventListener('keyup', (event) => {
+  if (event.key === ' ') { holding = false; releaseAction(); }
 });
 
-function canvasPoint(e) {
+function canvasPoint(event) {
   const rect = canvas.getBoundingClientRect();
   return {
-    x: ((e.clientX - rect.left) / rect.width) * VIEW.width,
-    y: ((e.clientY - rect.top) / rect.height) * VIEW.height,
+    x: (event.clientX - rect.left) / rect.width * W,
+    y: (event.clientY - rect.top) / rect.height * H,
   };
 }
 
-canvas.addEventListener('pointerdown', (e) => {
-  const p = canvasPoint(e);
-  const region = state.regions.find((r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+canvas.addEventListener('pointerdown', (event) => {
   ensureAudio();
-  if (region) {
-    if (region.action === 'spot') changeSpot(region.id);
-    else if (region.action === 'bait') cycleBait();
-    else if (region.action === 'log') state.panel = 'log';
-    else if (region.action === 'shop') state.panel = 'shop';
-    else if (region.action === 'help') state.panel = 'help';
-    else if (region.action === 'buy-gear') buyGear(region.id);
-    else if (region.action === 'buy-bait') buyBait(region.id);
-    else if (region.action === 'use-bait') { state.baitId = region.id; lakeSounds.uiTick(); }
-    else if (region.action === 'next-day') nextDay();
+  const p = canvasPoint(event);
+  const hit = [...buttons].reverse().find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+  if (hit) {
+    if (hit.action === 'screen') state.screen = hit.screen;
+    else if (hit.action === 'bait') state.baitId = hit.id;
+    else if (hit.action === 'select-node') { state.selectedNodeId = hit.id; sfx.nibble(); }
+    else if (hit.action === 'sail') sail();
+    else if (hit.action === 'deliver') deliverOrder(hit.index);
+    else if (hit.action === 'buy') buyUpgrade(hit.id);
+    else if (hit.action === 'next-day') nextDay();
     return;
   }
-  press();
+  holding = true;
+  pressAction();
 });
-window.addEventListener('pointerup', release);
-
-// ---------- update ----------
-
-function update(dt) {
-  state.t += dt;
-  for (const p of state.particles) {
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vy += 620 * dt;
-    p.life -= dt * 1.15;
-  }
-  state.particles = state.particles.filter((p) => p.life > 0 && p.y < 730);
-  for (const r of state.ripples) {
-    r.r += dt * 74;
-    r.alpha -= dt * 0.55;
-  }
-  state.ripples = state.ripples.filter((r) => r.alpha > 0);
-  if (state.message && state.t > state.message.until) state.message = null;
-  if (state.panel || state.mode === 'title') return;
-
-  state.hour = Math.min(DAY_END_HOUR, state.hour + dt / 240);
-  if (state.hour >= state.weatherUntilHour && state.hour < DAY_END_HOUR - 1) {
-    const options = WEATHERS.filter((w) => w.id !== state.weatherId);
-    state.weatherId = options[Math.floor(rng() * options.length)].id;
-    state.weatherUntilHour = state.hour + 2.5 + rng() * 2;
-    say(`Weather turns: ${weather().name}`, weather().note, 2.8);
-  }
-  ambienceForHour(state.hour);
-  if (state.hour >= DAY_END_HOUR && (state.mode === 'idle' || state.mode === 'caught')) {
-    state.panel = 'dayend';
-    state.mode = 'idle';
-    return;
-  }
-
-  if (state.mode === 'charging') {
-    state.power += state.powerDir * dt * 0.82;
-    if (state.power >= 1) { state.power = 1; state.powerDir = -1; }
-    if (state.power <= 0) { state.power = 0; state.powerDir = 1; }
-  } else if (state.mode === 'flying') {
-    state.flyT += dt / 0.85;
-    if (state.flyT >= 1) bobberLanded();
-  } else if (state.mode === 'waiting') {
-    const fish = state.waitingFish;
-    const targetX = state.bobber.x + 96;
-    fish.x += (targetX - fish.x) * Math.min(1, dt * 0.55);
-    fish.y += ((state.bobber.y + 44) - fish.y) * Math.min(1, dt * 0.8);
-    state.biteIn -= dt;
-    if (state.nibbleAt.length && state.biteIn <= state.nibbleAt[0]) {
-      state.nibbleAt.shift();
-      state.ripples.push({ x: state.bobber.x, y: state.bobber.y + 4, r: 8, alpha: 0.8 });
-      lakeSounds.nibblePlip();
-    }
-    if (state.biteIn <= 0) beginBite();
-  } else if (state.mode === 'bite') {
-    state.biteElapsed += dt;
-    if (state.biteElapsed > state.biteWindow) {
-      state.waitingFish = null;
-      loseFish('missed');
-    }
-  } else if (state.mode === 'reeling') {
-    const events = updateFight(state.fight, dt, state.holding, state.gearLevels, rng);
-    if (events.telegraphStarted) lakeSounds.lineStrain();
-    if (events.surgeStarted) {
-      const pose = fightFishPose(state.fight, state.t, state.bobber.x);
-      splash(pose.x, pose.surfaceY, 20, 0.9);
-      lakeSounds.bobberSplash(false);
-    }
-    if (state.holding) {
-      state.reelClickIn -= dt;
-      if (state.reelClickIn <= 0) {
-        lakeSounds.reelClick();
-        state.reelClickIn = 0.09;
-      }
-    }
-    if (state.fight.tension > 0.85) {
-      state.strainSoundIn -= dt;
-      if (state.strainSoundIn <= 0) {
-        lakeSounds.lineStrain();
-        state.strainSoundIn = 0.4;
-      }
-    }
-    if (events.snapped) loseFish('snapped');
-    else if (events.escaped) loseFish('escaped');
-    else if (events.landed) landFish();
-  }
-}
-
-// ---------- render ----------
-
-function rodPose() {
-  switch (state.mode) {
-    case 'charging': return { rodAngle: -0.62 - state.power * 0.55, rodBend: 0.12 + state.power * 0.14, lean: -state.power * 0.35 };
-    case 'flying': return { rodAngle: -0.28, rodBend: 0.06, lean: 0.45 };
-    case 'waiting': return { rodAngle: -0.56, rodBend: 0.08, lean: 0.05 };
-    case 'bite': return { rodAngle: -0.72, rodBend: 0.34, lean: 0.3 };
-    case 'reeling': {
-      const tension = state.fight?.tension ?? 0.4;
-      return { rodAngle: -0.78, rodBend: 0.3 + tension * 0.62, lean: tension * 0.75 };
-    }
-    case 'caught': return { rodAngle: -0.92, rodBend: 0.22, lean: 0.25 };
-    default: return { rodAngle: -0.62, rodBend: 0.05, lean: 0 };
-  }
-}
-
-function ambientShadows(palette) {
-  // Uncaught shadows cruising the shallows, so the water always feels alive.
-  for (let i = 0; i < 3; i++) {
-    const speed = 26 + i * 11;
-    const span = 760;
-    const x = 480 + ((state.t * speed + i * 300) % span);
-    const flip = Math.floor((state.t * speed + i * 300) / span) % 2 === 1;
-    const drawX = flip ? 480 + span - (x - 480) : x;
-    const y = 560 + i * 46 + Math.sin(state.t * 0.9 + i * 2) * 7;
-    drawFish(ctx, SPECIES[(i * 4 + 1) % SPECIES.length], drawX, y, 92 + i * 22,
-      flip ? 0.04 : -0.04, flip, { shadow: 0.1 + palette.dark * 0.05, wiggle: state.t * 4 + i * 2 });
-  }
-}
-
-function render() {
-  const palette = paletteAtHour(state.hour);
-  drawBackdrop(ctx, palette, state.hour, state.t, state.spotId, state.gearLevels.lantern, state.weatherId);
-  ambientShadows(palette);
-
-  const pose = rodPose();
-  const { rodTip } = drawDockAndAngler(ctx, palette, state.t, {
-    ...pose,
-    spotName: spot().name,
-    lanternLevel: state.gearLevels.lantern,
-    bucketFish: state.dayCatches,
-  });
-  lastRodTip = rodTip;
-  const glow = palette.dark;
-
-  if (state.mode === 'idle' || state.mode === 'title' || state.mode === 'charging') {
-    const hangX = rodTip.x + 8 + Math.sin(state.t * 1.8) * 5;
-    const hangY = rodTip.y + 52;
-    drawFishingLine(ctx, rodTip, { x: hangX, y: hangY }, 0.08, state.t);
-    drawBobber(ctx, hangX, hangY + 8, state.t, false);
-  } else if (state.mode === 'flying') {
-    const t = Math.min(1, state.flyT);
-    const x = state.castFrom.x + (state.bobber.x - state.castFrom.x) * t;
-    const y = state.castFrom.y + (state.bobber.y - state.castFrom.y) * t - Math.sin(t * Math.PI) * 190;
-    drawFishingLine(ctx, rodTip, { x, y }, 0.25, state.t);
-    drawBobber(ctx, x, y, state.t, false);
-  } else if (state.mode === 'waiting' || state.mode === 'bite') {
-    const fish = state.waitingFish;
-    if (fish) {
-      // Nose toward the bobber: the shadow is closing on the bait.
-      drawFish(ctx, fish.species, fish.x, fish.y, fish.size, -0.05, false,
-        { shadow: state.mode === 'bite' ? 0.85 : 0.62, wiggle: state.t * 5, glow: glow });
-    }
-    const sunk = state.mode === 'bite';
-    const bobY = state.bobber.y + (sunk ? 9 : Math.sin(state.t * 2.1) * 2.4);
-    drawFishingLine(ctx, rodTip, { x: state.bobber.x, y: bobY - 14 }, sunk ? 0.72 : 0.22, state.t);
-    drawBobber(ctx, state.bobber.x, state.bobber.y, state.t, sunk);
-    if (state.mode === 'bite') drawBiteMark(ctx, state.bobber.x, state.bobber.y, state.t);
-  } else if (state.mode === 'reeling' && state.fight) {
-    const fight = state.fight;
-    const fishPose = state.shotPose ?? fightFishPose(fight, state.t, state.bobber.x);
-    const length = state.shotPose?.length ?? 130 + Math.min(120, fight.kg * 42);
-    const mouth = fishMouthPoint(fight.species, fishPose.x, fishPose.y, length, fishPose.angle, true);
-    drawFishingLine(ctx, rodTip, mouth, fight.tension, state.t);
-    if (fishPose.airborne || state.shotPose) {
-      drawRipple(ctx, fishPose.x, fishPose.surfaceY ?? 560, 54, 0.75);
-      drawRipple(ctx, fishPose.x, (fishPose.surfaceY ?? 560) + 6, 92, 0.45);
-    }
-    drawFish(ctx, fight.species, fishPose.x, fishPose.y, length, fishPose.angle, true,
-      { wiggle: state.t * 9, mouthOpen: true, glow: Math.max(glow, 0.35), sparkle: fight.species.legendary ? '#ffe98a' : null });
-  } else if (state.mode === 'caught' && state.catchCard) {
-    const leapY = 452 - Math.abs(Math.sin((state.t - state.caughtAt) * 2.6)) * 56;
-    const fishX = 560;
-    const length = 150 + Math.min(110, state.catchCard.kg * 40);
-    const mouth = fishMouthPoint(state.catchCard.species, fishX, leapY, length, -0.55, true);
-    drawFishingLine(ctx, rodTip, mouth, 0.55, state.t);
-    drawRipple(ctx, fishX, 540, 66, 0.7);
-    drawFish(ctx, state.catchCard.species, fishX, leapY, length, -0.55, true,
-      { wiggle: state.t * 10, mouthOpen: true, glow: Math.max(glow, 0.4) });
-  }
-
-  for (const r of state.ripples) drawRipple(ctx, r.x, r.y, r.r, Math.max(0, r.alpha));
-  drawSplashParticles(ctx, state.particles);
-  drawSpotDressing(ctx, palette, state.t, state.spotId, 'front');
-
-  state.regions = [];
-  if (state.mode !== 'title' && !state.panel) {
-    drawHud(ctx, {
-      day: state.day, hour: state.hour, coins: state.coins,
-      dayCatches: state.dayCatches, spotName: spot().name,
-      baitName: bait().name, muted: isMuted(),
-      weather: weather(), contractLine: contractLine(), combo: state.combo,
-    });
-  }
-
-  if (state.mode === 'title') {
-    drawTitleCard(ctx, state);
-  } else if (!state.panel) {
-    const hints = {
-      idle: 'hold SPACE / mouse — cast',
-      charging: 'release to throw!',
-      flying: '',
-      waiting: 'watch the bobber…',
-      bite: 'NOW!',
-      reeling: 'hold to reel · ease off on the surge',
-      caught: 'click / SPACE — fish on',
-    };
-    state.regions = drawControlStrip(ctx, {
-      spotId: state.spotId, baitName: bait().name, hint: hints[state.mode] ?? '',
-    });
-    if (state.mode === 'charging') drawCastPowerMeter(ctx, state.power, spot());
-    if (state.mode === 'bite') {
-      drawPromptBanner(ctx, 'BITE! Press SPACE — HOOK!', `${spot().name} · ${bait().name}`, '#ff8a70');
-    } else if (state.mode === 'reeling' && state.fight) {
-      drawTensionMeter(ctx, {
-        tension: state.fight.tension,
-        strain: state.fight.strain,
-        staminaLeft: state.fight.stamina,
-        surging: state.fight.surging || state.fight.telegraph > 0,
-        holding: state.holding,
-        fishName: state.fight.species.name,
-      });
-    }
-    if (state.mode === 'caught' && state.catchCard) {
-      drawCatchCard(ctx, { ...state.catchCard, wiggle: state.t * 7 });
-    }
-    if (state.message && state.mode !== 'bite') {
-      drawPromptBanner(ctx, state.message.text, state.message.sub);
-    }
-  }
-
-  if (state.panel === 'log') {
-    drawLogPanel(ctx, {
-      day: state.day, dayCatches: state.dayCatches, dayKg: state.dayKg,
-      dayCoins: state.dayCoins, bestLabel: bestLabel(), almanac: state.almanac,
-      contracts: state.contracts,
-      recordsLine: state.biggestEver ? `biggest ever ${state.biggestEver.name} ${state.biggestEver.kg.toFixed(2)} kg · lifetime ${state.lifetimeCatches} fish` : '',
-    });
-  } else if (state.panel === 'shop') {
-    state.regions = drawShopPanel(ctx, {
-      coins: state.coins, gearLevels: state.gearLevels,
-      baitOwned: state.baitOwned, baitId: state.baitId,
-      dayCatches: state.dayCatches, dayKg: state.dayKg,
-      dayCoins: state.dayCoins, bestLabel: bestLabel(),
-      speciesFound: Object.keys(state.almanac).length,
-      tipLine: `Forecast: ${weather().icon} ${weather().name} — ${weather().note}`,
-    });
-  } else if (state.panel === 'help') {
-    drawHelpPanel(ctx);
-  } else if (state.panel === 'dayend') {
-    state.regions = drawDaySummary(ctx, {
-      day: state.day, dayCatches: state.dayCatches, dayKg: state.dayKg,
-      dayCoins: state.dayCoins, bestLabel: bestLabel(), coins: state.coins,
-      speciesFound: Object.keys(state.almanac).length,
-    });
-  }
-}
+window.addEventListener('pointerup', () => {
+  if (holding) { holding = false; releaseAction(); }
+});
 
 // ---------- screenshot staging ----------
-// ?shot=cover|bite|log|shop&seed=1 arranges a real moment of the game —
-// same state, same painters — and freezes it for the camera.
+// One closed Day-3 story across the four shots:
+// cover fight 10:20 (6 caught, 412c, tank 14/24, fuel 4) → chart 11:05
+// (parrotfish landed: 7 caught, tank 15) → aquarium 16:40 (11 caught,
+// two orders paid, 532c, tank 17) → ledger 18:30 (12 caught, 3 of 4
+// orders +355c, reel upgrade −180c, 292+355−180 = 467c, tank 17).
+
+function stagedTank(ids) {
+  const kgBy = { parrot: 2.84, seahorse: 0.12, tang: 0.9, grouper: 2.1, angel: 0.7 };
+  return ids.map((id, i) => ({
+    speciesId: id,
+    kg: kgBy[id] || 0.3 + (i % 5) * 0.18,
+    quality: id === 'seahorse' ? 2 : (i % 4 === 0 ? 1 : 0),
+  }));
+}
 
 function stageShot(name) {
-  state.frozen = true;
-  const seedAlmanac = (entries) => {
-    for (const [id, count, bestKg, totalCoins, crown] of entries) {
-      state.almanac[id] = { count, bestKg, totalCoins, crown: !!crown };
-    }
-  };
-  // One coherent day-5 story: lifetime almanac 19 of 24, gear rod/line/reel
-  // level 2 and lantern maxed, all 5 baits owned by night. Coin balance
-  // follows earn-minus-spend: cover 286; log 286+624-180 fly = 730;
-  // bite 730+88 = 818; shop 818+88-240 roe = 666. Contracts pay at day end.
-  state.day = 5;
-  state.gearLevels = { rod: 2, line: 2, reel: 2, lantern: 3 };
-  state.baitOwned = ['worm', 'spoon', 'glow', 'fly', 'roe'];
-  state.lifetimeCatches = 87;
-  state.biggestEver = { name: 'Old Granite Sturgeon', kg: 9.40 };
-  state.bestCombo = 5;
-  const almanac19 = [
-    ['glass-minnow', 6, 0.24, 31], ['ember-perch', 7, 1.12, 171],
-    ['petal-sunfish', 5, 0.74, 118], ['slate-trout', 4, 2.20, 342],
-    ['mossback-carp', 4, 3.10, 301], ['bramble-pike', 3, 4.10, 512],
-    ['dusk-catfish', 3, 4.60, 588], ['moon-carp', 2, 2.40, 402],
-    ['copper-bream', 5, 1.90, 331], ['lantern-eel', 2, 1.80, 356],
-    ['golden-koi', 2, 2.84, 741, true], ['kingfisher-bass', 4, 2.90, 612],
-    ['fern-dace', 5, 0.62, 104], ['cobalt-chub', 3, 1.90, 288],
-    ['silver-darter', 6, 0.48, 126], ['honey-gudgeon', 4, 0.90, 141],
-    ['velvet-tench', 2, 2.80, 326], ['storm-bass', 2, 3.60, 438],
-    ['aurora-trout', 1, 3.42, 513],
+  rng = mulberry32(4242);
+  state = freshState();
+  state.day = 3;
+  state.gear = { rod: 1, line: 1, reel: 1, tank: 1, fuel: 0 };
+  state.fuelCap = 6;
+  state.dayStartCoins = 292;
+  state.banner = '';
+  state.almanac = {};
+  ['anthias', 'damsel', 'cardinal', 'clown', 'tang', 'butterfly', 'wrasse', 'surgeon',
+    'parrot', 'grouper', 'angel', 'trevally', 'runner', 'queen', 'pipefish', 'seahorse',
+  ].forEach((id, i) => { state.almanac[id] = { count: 2 + (i % 4), bestKg: 0.8 }; });
+  state.orders = [
+    { speciesId: 'anthias', count: 1, minQuality: 1, reward: 120, status: 'done' },
+    { speciesId: 'tang', count: 2, minQuality: 1, reward: 120, status: 'open' },
+    { speciesId: 'seahorse', count: 1, minQuality: 2, reward: 115, status: 'open' },
+    { speciesId: 'clown', count: 2, minQuality: 0, reward: 90, status: 'open' },
   ];
-  const contractsAt = (catches, coins, perfect) => ([
-    { type: 'catches', label: 'Land 12 fish', target: 12, progress: catches, reward: 120, done: catches >= 12 },
-    { type: 'coins', label: 'Earn 800 coins', target: 800, progress: coins, reward: 150, done: coins >= 800 },
-    { type: 'perfect', label: '3 PERFECT hooks', target: 3, progress: perfect, reward: 140, done: perfect >= 3 },
-  ]);
+  state.orderIncome = 120;
+  const tank14 = ['anthias', 'damsel', 'clown', 'tang', 'tang', 'butterfly', 'cardinal',
+    'wrasse', 'trevally', 'runner', 'queen', 'pipefish', 'seahorse', 'anthias'];
+  // Tang pair must be Silver+ for the order to read ready later.
+  const markTangSilver = (tank) => tank.forEach((f) => { if (f.speciesId === 'tang') f.quality = 1; });
+
   if (name === 'cover') {
-    state.t = 12.4;
-    state.hour = 6.15;
-    state.weatherId = 'mist';
-    state.spotId = 'lilies';
-    state.baitId = 'worm';
-    state.coins = 286;
-    state.dayCatches = 4;
-    state.dayKg = 5.9;
-    state.dayCoins = 118;
-    state.combo = 3;
-    state.bestToday = { name: 'Mossback Carp', kg: 3.10 };
-    state.contracts = contractsAt(4, 118, 3);
-    seedAlmanac(almanac19);
-    const koi = speciesById('golden-koi');
-    state.fight = createFight(koi, 2.84, true, 0.62);
-    Object.assign(state.fight, { distance: 0.42, tension: 0.68, strain: 0.22, stamina: 0.42 });
-    state.bobber = { x: 940, y: 568, depth: 0.62 };
-    state.shotPose = { x: 856, y: 348, angle: -0.38, length: 252, airborne: true, surfaceY: 548 };
-    state.mode = 'reeling';
-    state.holding = true;
-    splash(856, 548, 54, 1.6);
-    for (const p of state.particles) { p.x += p.vx * 0.32; p.y += p.vy * 0.32 + 34; }
-    say('Golden Koi on the line!', 'Day 5 · 4 fish · 118 coins earned · mist over Lily Cove', 999);
-  } else if (name === 'bite') {
-    state.t = 30.2;
-    state.hour = 18.65;
-    state.weatherId = 'rain';
-    state.spotId = 'channel';
-    state.baitId = 'spoon';
-    state.coins = 818;
-    state.dayCatches = 12;
-    state.dayKg = 18.2;
-    state.dayCoins = 830;
-    state.combo = 2;
-    state.bestToday = { name: 'Aurora Trout', kg: 3.42 };
-    state.contracts = contractsAt(12, 830, 3);
-    seedAlmanac(almanac19);
-    const bass = speciesById('storm-bass');
-    state.waitingFish = { species: bass, x: 762, y: 592, size: 222 };
-    state.bobber = { x: 884, y: 542, depth: 0.78 };
-    state.mode = 'bite';
-    splash(884, 542, 14, 0.8);
-    for (const p of state.particles) { p.x += p.vx * 0.2; p.y += p.vy * 0.2 + 14; }
-  } else if (name === 'log') {
-    state.t = 44.0;
-    state.hour = 11.2;
-    state.weatherId = 'clear';
-    state.spotId = 'falls';
-    state.baitId = 'fly';
-    state.coins = 730;
-    state.dayCatches = 11;
-    state.dayKg = 16.4;
-    state.dayCoins = 742;
-    state.bestToday = { name: 'Aurora Trout', kg: 3.42 };
-    state.contracts = contractsAt(11, 742, 3);
-    seedAlmanac(almanac19);
-    state.mode = 'idle';
-    state.panel = 'log';
-  } else if (name === 'shop') {
-    state.t = 58.6;
-    state.hour = 20.6;
-    state.weatherId = 'clear';
-    state.spotId = 'inlet';
-    state.baitId = 'roe';
-    state.coins = 666;
-    state.dayCatches = 13;
-    state.dayKg = 19.1;
-    state.dayCoins = 918;
-    state.bestToday = { name: 'Aurora Trout', kg: 3.42 };
-    state.contracts = contractsAt(13, 918, 3);
-    seedAlmanac(almanac19);
-    state.mode = 'idle';
-    state.panel = 'shop';
+    state.screen = 'fish';
+    state.nodeId = 'crown';
+    state.selectedNodeId = 'crown';
+    state.clock = 10 * 60 + 20;
+    state.coins = 412;
+    state.caughtToday = 6;
+    state.fuel = 4;
+    state.baitId = 'squid';
+    state.tank = stagedTank(tank14);
+    markTangSilver(state.tank);
+    state.weatherByNode.crown = WEATHERS[0];
+    state.phase = 'fight';
+    state.fight = createFight(speciesById.parrot, 2.84, state.gear, WEATHERS[0]);
+    state.fight.distance = 62;
+    state.fight.tension = 66;
+    state.fight.phase = 'warn';
+    state.fight.phaseT = 99;
+    time = 2.35;
+  } else if (name === 'chart') {
+    state.screen = 'chart';
+    state.nodeId = 'crown';
+    state.selectedNodeId = 'grass';
+    state.clock = 11 * 60 + 5;
+    state.coins = 412;
+    state.caughtToday = 7;
+    state.fuel = 4;
+    state.tank = stagedTank([...tank14, 'parrot']);
+    markTangSilver(state.tank);
+    state.weatherByNode.grass = WEATHERS[0];
+    state.weatherByNode.crown = WEATHERS[1];
+    time = 1.2;
+  } else if (name === 'aquarium') {
+    state.screen = 'tank';
+    state.nodeId = 'grass';
+    state.clock = 16 * 60 + 40;
+    state.coins = 532;
+    state.caughtToday = 11;
+    state.fuel = 2;
+    state.orders[1].status = 'done';
+    state.orderIncome = 240;
+    state.tank = stagedTank(['anthias', 'damsel', 'clown', 'butterfly', 'cardinal', 'wrasse',
+      'trevally', 'runner', 'queen', 'pipefish', 'seahorse', 'anthias', 'parrot',
+      'surgeon', 'angel', 'grouper', 'damsel']);
+    time = 3.1;
+  } else if (name === 'ledger') {
+    state.screen = 'ledger';
+    state.nodeId = 'bay';
+    state.clock = 18 * 60 + 30;
+    state.coins = 467;
+    state.caughtToday = 12;
+    state.fuel = 1;
+    state.orders[1].status = 'done';
+    state.orders[2].status = 'done';
+    state.orderIncome = 355;
+    state.spentToday = 180; // Brass Reel level 1 -> 2, price 180
+    state.gear.reel = 2;
+    state.bestToday = { speciesId: 'parrot', kg: 2.84, quality: 2 };
+    state.tank = stagedTank(['anthias', 'damsel', 'clown', 'butterfly', 'cardinal', 'wrasse',
+      'trevally', 'runner', 'queen', 'pipefish', 'anthias', 'parrot',
+      'surgeon', 'angel', 'grouper', 'damsel', 'tang']);
+    time = 0.8;
   }
 }
 
-loadGame();
-state.contracts = makeContracts(state.day);
-const shot = params.get('shot');
+load();
 if (shot) stageShot(shot);
 
-let lastTime = performance.now();
+// Test hooks for headless verification (not used by the game itself).
+window.__reef = {
+  get state() { return state; },
+  sail, deliverOrder, buyUpgrade, nextDay, beginCharge, releaseCast, hook,
+  setHolding(v) { holding = v; },
+  speciesCount: SPECIES.length,
+  nodeCount: NODES.length,
+};
+
+let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-  if (!state.frozen) update(dt);
-  render();
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  // Screenshot staging holds its moment: freeze the fight clock, keep water alive.
+  if (!(shot && state.phase === 'fight')) update(dt);
+  else time += dt * 0.35;
+  draw();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

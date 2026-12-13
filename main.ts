@@ -1,4 +1,4 @@
-// Dawnlight Angler — make.fun hand-in program (Node 22, standard library only).
+// Reefwright — make.fun hand-in program (Node 22, standard library only).
 //
 // The entry is the static game in game/ (index.html plus ES modules, drawn
 // and sounded procedurally, no network) and the four screenshots in
@@ -35,10 +35,10 @@ if (existsSync(join(repoRoot, 'screenshots'))) {
 
 try {
   writeFileSync(join(outputDir, 'dossier.json'), buildDossier(outputDir, caps));
-  console.log('dawnlight-angler: game/, screenshots/ and dossier.json written to', outputDir);
+  console.log('reefwright: game/, screenshots/ and dossier.json written to', outputDir);
 } catch (err) {
   if (err instanceof DossierError) {
-    console.error('dawnlight-angler: dossier refused:', err.message);
+    console.error('reefwright: dossier refused:', err.message);
     process.exitCode = 1;
   } else {
     throw err;
