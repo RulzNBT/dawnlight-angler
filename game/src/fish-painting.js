@@ -1,0 +1,279 @@
+// fish-painting.js — every fish is drawn from its species numbers: body plan
+// (torpedo, deep, disc, slim, eel), tail, fins and pattern. The same painter
+// serves the leaping catch, the underwater shadow, the almanac portrait and
+// the silhouette of a species not yet caught.
+
+// Draws a fish centred at (x, y), `length` px nose-to-tail, facing right
+// unless flip. Options: silhouette (flat dark), shadow (translucent),
+// wiggle (tail beat phase), mouthOpen, glow (night shine strength 0..1).
+export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
+  const L = length;
+  const H = L * species.depth;
+  const wig = Math.sin(opts.wiggle ?? 0) * L * 0.05;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  if (flip) ctx.scale(-1, 1);
+  if (opts.shadow) ctx.globalAlpha = opts.shadow;
+
+  const bodyPath = () => {
+    ctx.beginPath();
+    if (species.body === 'eel') {
+      ctx.moveTo(L * 0.5, 0);
+      ctx.bezierCurveTo(L * 0.2, -H * 0.9, -L * 0.25, -H * 0.7 + wig, -L * 0.52, wig * 1.6);
+      ctx.bezierCurveTo(-L * 0.25, H * 0.7 + wig, L * 0.2, H * 0.9, L * 0.5, 0);
+    } else if (species.body === 'disc') {
+      ctx.moveTo(L * 0.46, 0);
+      ctx.bezierCurveTo(L * 0.3, -H * 0.62, -L * 0.18, -H * 0.58, -L * 0.34, -H * 0.12 + wig * 0.4);
+      ctx.bezierCurveTo(-L * 0.38, H * 0.2, -L * 0.1, H * 0.58, L * 0.22, H * 0.5);
+      ctx.bezierCurveTo(L * 0.42, H * 0.4, L * 0.5, H * 0.16, L * 0.46, 0);
+    } else {
+      const nose = species.body === 'torpedo' ? L * 0.52 : L * 0.48;
+      ctx.moveTo(nose, H * 0.02);
+      ctx.bezierCurveTo(L * 0.28, -H * 0.58, -L * 0.1, -H * 0.56, -L * 0.36, -H * 0.14 + wig * 0.5);
+      ctx.bezierCurveTo(-L * 0.4, H * 0.18, -L * 0.05, H * 0.56, L * 0.26, H * 0.48);
+      ctx.bezierCurveTo(L * 0.44, H * 0.4, nose, H * 0.2, nose, H * 0.02);
+    }
+    ctx.closePath();
+  };
+
+  const flat = opts.silhouette ? '#141c26' : (opts.shadow ? '#071826' : null);
+  const finColour = flat ?? species.fin;
+
+  // Tail first, so the body overlaps its root.
+  ctx.fillStyle = finColour;
+  ctx.beginPath();
+  const tailX = species.body === 'disc' ? -L * 0.32 : -L * 0.38;
+  const tailY = wig * 0.6;
+  const tailH = Math.min(H * 0.58, L * 0.27);
+  if (species.tail === 'veil') {
+    ctx.moveTo(tailX, tailY);
+    ctx.bezierCurveTo(-L * 0.58, -tailH * 1.15 + wig, -L * 0.64, H * 0.08 + wig * 1.4, -L * 0.56, tailH * 1.25 + wig);
+    ctx.bezierCurveTo(-L * 0.48, H * 0.36, tailX - L * 0.04, H * 0.14, tailX, tailY);
+  } else if (species.tail === 'fork') {
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(-L * 0.56, -tailH + wig);
+    ctx.lineTo(-L * 0.49, tailY);
+    ctx.lineTo(-L * 0.56, tailH + wig);
+    ctx.closePath();
+  } else {
+    ctx.moveTo(tailX, tailY);
+    ctx.bezierCurveTo(-L * 0.58, -tailH * 0.9 + wig, -L * 0.6, tailH * 0.9 + wig, tailX, tailY + H * 0.08);
+  }
+  ctx.fill();
+
+  // Dorsal fin.
+  ctx.beginPath();
+  if (species.body === 'eel') {
+    ctx.moveTo(L * 0.25, -H * 0.55);
+    ctx.bezierCurveTo(-L * 0.05, -H * 1.05, -L * 0.35, -H * 0.75 + wig, -L * 0.5, wig * 1.5);
+    ctx.bezierCurveTo(-L * 0.2, -H * 0.4 + wig * 0.6, L * 0.05, -H * 0.5, L * 0.25, -H * 0.55);
+  } else {
+    const spike = species.id === 'ember-perch' || species.id === 'kingfisher-bass';
+    ctx.moveTo(L * 0.18, -H * 0.42);
+    if (spike) {
+      for (let i = 0; i < 5; i++) {
+        const px = L * (0.18 - i * 0.09);
+        ctx.lineTo(px - L * 0.045, -H * (0.42 + 0.34 * Math.sin((i / 5) * Math.PI)));
+        ctx.lineTo(px - L * 0.09, -H * 0.46);
+      }
+    } else {
+      ctx.bezierCurveTo(L * 0.02, -Math.min(H * 0.72, L * 0.3), -L * 0.18, -Math.min(H * 0.68, L * 0.28), -L * 0.3, -H * 0.3);
+      ctx.bezierCurveTo(-L * 0.12, -H * 0.48, L * 0.05, -H * 0.46, L * 0.18, -H * 0.42);
+    }
+  }
+  ctx.fill();
+
+  // Body with a back-to-belly gradient.
+  bodyPath();
+  if (flat) {
+    ctx.fillStyle = flat;
+  } else {
+    const grad = ctx.createLinearGradient(0, -H * 0.6, 0, H * 0.6);
+    grad.addColorStop(0, species.back);
+    grad.addColorStop(0.45, species.flank);
+    grad.addColorStop(1, species.belly);
+    ctx.fillStyle = grad;
+  }
+  ctx.fill();
+  if (opts.shadow) {
+    ctx.strokeStyle = 'rgba(190,225,240,0.55)';
+    ctx.lineWidth = 2;
+    bodyPath();
+    ctx.stroke();
+  }
+
+  if (!flat) {
+    ctx.save();
+    bodyPath();
+    ctx.clip();
+    paintPattern(ctx, species, L, H, wig);
+    // Wet shine along the back.
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(L * 0.08, -H * 0.3, L * 0.24, H * 0.1, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Pectoral fin, gill curve, eye, mouth.
+  ctx.fillStyle = finColour;
+  ctx.beginPath();
+  ctx.moveTo(L * 0.2, H * 0.12);
+  ctx.bezierCurveTo(L * 0.08, H * 0.42, -L * 0.02, H * 0.5, -L * 0.06, H * 0.44);
+  ctx.bezierCurveTo(L * 0.02, H * 0.24, L * 0.1, H * 0.1, L * 0.2, H * 0.12);
+  ctx.fill();
+
+  if (!flat) {
+    ctx.save();
+    bodyPath();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(20,30,40,0.35)';
+    ctx.lineWidth = Math.max(1.2, L * 0.012);
+    ctx.beginPath();
+    ctx.arc(L * 0.26, 0, H * 0.4, -1.05, 1.05);
+    ctx.stroke();
+    ctx.restore();
+
+    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2.2, L * 0.032);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(eyeX, eyeY, eyeR * 1.25, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#16202b';
+    ctx.beginPath(); ctx.arc(eyeX + eyeR * 0.25, eyeY, eyeR * 0.72, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(eyeX + eyeR * 0.5, eyeY - eyeR * 0.3, eyeR * 0.28, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = 'rgba(20,30,40,0.55)';
+    ctx.lineWidth = Math.max(1.4, L * 0.014);
+    ctx.beginPath();
+    if (opts.mouthOpen) {
+      ctx.ellipse(L * 0.47, H * 0.08, L * 0.034, H * 0.1, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#5c2c2c';
+      ctx.fill();
+    } else {
+      ctx.arc(L * 0.44, H * 0.1, L * 0.05, 0.4, 2.2);
+      ctx.stroke();
+    }
+
+    if (species.whiskers) {
+      ctx.strokeStyle = species.accent;
+      ctx.lineWidth = Math.max(1.2, L * 0.01);
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(L * 0.46, H * 0.06);
+        ctx.bezierCurveTo(L * 0.58, H * (0.06 + 0.22 * s), L * 0.62, H * (0.1 + 0.4 * s), L * 0.56, H * (0.16 + 0.52 * s));
+        ctx.stroke();
+      }
+    }
+
+    if (opts.glow > 0 && species.pattern === 'glowdots') {
+      ctx.save();
+      ctx.globalAlpha = opts.glow;
+      ctx.shadowColor = species.accent;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = species.accent;
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath();
+        ctx.arc(L * (0.34 - i * 0.15), Math.sin(i * 1.7) * H * 0.16 + wig * (i / 6), L * 0.028, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function paintPattern(ctx, species, L, H, wig) {
+  ctx.fillStyle = species.accent;
+  ctx.strokeStyle = species.accent;
+  switch (species.pattern) {
+    case 'bars':
+      ctx.globalAlpha = 0.55;
+      for (let i = 0; i < 5; i++) {
+        const x = L * (0.26 - i * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(x, -H * 0.6);
+        ctx.lineTo(x - L * 0.05, H * 0.55);
+        ctx.lineTo(x - L * 0.11, H * 0.55);
+        ctx.lineTo(x - L * 0.06, -H * 0.6);
+        ctx.fill();
+      }
+      break;
+    case 'stripe':
+      ctx.globalAlpha = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(L * 0.48, -H * 0.05);
+      ctx.bezierCurveTo(L * 0.1, -H * 0.16, -L * 0.2, -H * 0.05 + wig * 0.4, -L * 0.38, wig * 0.5);
+      ctx.lineTo(-L * 0.38, H * 0.16 + wig * 0.5);
+      ctx.bezierCurveTo(-L * 0.1, H * 0.08, L * 0.2, H * 0.12, L * 0.48, H * 0.1);
+      ctx.fill();
+      break;
+    case 'spots':
+    case 'speckle': {
+      const n = species.pattern === 'spots' ? 14 : 30;
+      const r = species.pattern === 'spots' ? L * 0.035 : L * 0.016;
+      ctx.globalAlpha = species.pattern === 'spots' ? 0.5 : 0.65;
+      for (let i = 0; i < n; i++) {
+        const fx = ((i * 37) % 70) / 70 - 0.5;
+        const fy = (((i * 53) % 60) / 60 - 0.5) * 0.95;
+        ctx.beginPath();
+        ctx.arc(fx * L * 0.85, fy * H, r * (0.7 + ((i * 29) % 10) / 16), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'mottle':
+      ctx.globalAlpha = 0.4;
+      for (let i = 0; i < 9; i++) {
+        const fx = ((i * 41) % 80) / 80 - 0.5;
+        const fy = (((i * 31) % 50) / 50 - 0.5) * 0.8;
+        ctx.beginPath();
+        ctx.ellipse(fx * L * 0.85, fy * H, L * 0.07, H * 0.16, i * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    case 'scales':
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = Math.max(1, L * 0.008);
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col < 8; col++) {
+          const x = L * (0.32 - col * 0.1) + (row % 2) * L * 0.05;
+          const y = H * (-0.34 + row * 0.22);
+          ctx.beginPath();
+          ctx.arc(x, y, L * 0.055, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        }
+      }
+      break;
+    case 'patch':
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = species.accent;
+      for (const [fx, fy, fr] of [[0.16, -0.22, 0.085], [-0.06, 0.14, 0.1], [-0.24, -0.16, 0.07]]) {
+        ctx.beginPath();
+        ctx.ellipse(fx * L, fy * H, fr * L, fr * H * 1.25, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    case 'glowdots':
+      ctx.globalAlpha = 0.9;
+      for (let i = 0; i < 6; i++) {
+        ctx.beginPath();
+        ctx.arc(L * (0.34 - i * 0.15), Math.sin(i * 1.7) * H * 0.16, L * 0.026, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    default:
+      break;
+  }
+  ctx.globalAlpha = 1;
+}
+
+// The mouth point in canvas space, for tying the line to a hooked fish.
+export function fishMouthPoint(species, x, y, length, angle, flip) {
+  const local = length * 0.48;
+  const dir = flip ? -1 : 1;
+  return {
+    x: x + Math.cos(angle) * local * dir,
+    y: y + Math.sin(angle) * local * dir,
+  };
+}
