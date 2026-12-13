@@ -171,10 +171,20 @@ export function drawControlStrip(ctx, s) {
     regions.push({ x, y, w, h: 36, action: item.action, id: item.id });
     x += w + 10;
   }
-  ctx.textAlign = 'right';
-  ctx.font = '16px Georgia, serif';
-  ctx.fillStyle = 'rgba(253,246,227,0.9)';
-  ctx.fillText(s.hint, 1262, 696);
+  if (s.hint) {
+    ctx.font = 'bold 16px Georgia, serif';
+    const hintW = ctx.measureText(s.hint).width + 28;
+    ctx.fillStyle = 'rgba(12,26,40,0.72)';
+    roundRect(ctx, 1270 - hintW, y, hintW, 36, 18);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(253,246,227,0.4)';
+    ctx.lineWidth = 1.4;
+    roundRect(ctx, 1270 - hintW, y, hintW, 36, 18);
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fdf6e3';
+    ctx.fillText(s.hint, 1256, y + 24);
+  }
   ctx.restore();
   return regions;
 }
@@ -377,7 +387,7 @@ export function drawLogPanel(ctx, s) {
     ctx.fillStyle = rec ? 'rgba(201,147,30,0.13)' : 'rgba(34,48,60,0.06)';
     roundRect(ctx, cx + 3, cy, cellW - 10, cellH - 10, 10);
     ctx.fill();
-    drawFish(ctx, species, cx + 66, cy + 45, 106, 0, false,
+    drawFish(ctx, species, cx + 64, cy + 48, 88, 0, false,
       rec ? { wiggle: 1.2, glow: 0.7 } : { silhouette: true });
     ctx.textAlign = 'left';
     ctx.fillStyle = INK;
@@ -477,7 +487,7 @@ export function drawShopPanel(ctx, s) {
     ctx.fillText(bait.name, x + 552, ry + 34);
     ctx.font = '15px Georgia, serif';
     ctx.fillStyle = '#5d6b78';
-    wrapText(ctx, bait.note, x + 552, ry + 56, 138, 19);
+    wrapText(ctx, bait.note, x + 552, ry + 55, 146, 18);
     ctx.textAlign = 'center';
     if (!owned) {
       const afford = s.coins >= bait.price;
@@ -584,10 +594,13 @@ function drawBaitIcon(ctx, id, x, y) {
     ctx.bezierCurveTo(-6, -12, 6, 12, 16, -8);
     ctx.stroke();
   } else if (id === 'spoon') {
-    ctx.fillStyle = '#c9d4de';
+    ctx.fillStyle = '#9fb4c4';
     ctx.beginPath();
     ctx.ellipse(0, 2, 11, 19, 0.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#54687a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.fillStyle = '#e8f0f6';
     ctx.beginPath();
     ctx.ellipse(-3, -3, 5, 11, 0.5, 0, Math.PI * 2);

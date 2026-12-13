@@ -97,7 +97,7 @@ export const BAITS = [
     biteSpeed: 1.0, price: 0 },
   { id: 'spoon', name: 'Spoon Lure', note: 'Flashes like a fleeing minnow. Predators strike fast.',
     biteSpeed: 1.45, price: 90 },
-  { id: 'glow', name: 'Glow Grub', note: 'Shines in dark water. Night fish cannot resist.',
+  { id: 'glow', name: 'Glow Grub', note: 'Shines in dark water. Night fish love it.',
     biteSpeed: 1.25, price: 140 },
 ];
 

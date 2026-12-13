@@ -575,10 +575,10 @@ function stageShot(name) {
     state.hour = 6.15;
     state.spotId = 'lilies';
     state.baitId = 'worm';
-    state.coins = 246;
-    state.dayCatches = 7;
-    state.dayKg = 9.4;
-    state.dayCoins = 184;
+    state.coins = 156;
+    state.dayCatches = 3;
+    state.dayKg = 4.1;
+    state.dayCoins = 96;
     state.bestToday = { name: 'Mossback Carp', kg: 3.1 };
     state.gearLevels = { rod: 1, line: 1, reel: 1, lantern: 1 };
     seedAlmanac([['ember-perch', 3, 1.12, 96], ['petal-sunfish', 2, 0.74, 58], ['mossback-carp', 2, 3.1, 92]]);
@@ -591,18 +591,18 @@ function stageShot(name) {
     state.holding = true;
     splash(842, 548, 46, 1.5);
     for (const p of state.particles) { p.x += p.vx * 0.32; p.y += p.vy * 0.32 + 34; }
-    say('Golden Koi on the line!', '7 fish landed today · 184 coins earned · Lily Cove at dawn', 999);
+    say('Golden Koi on the line!', '3 fish landed today · 96 coins earned · Lily Cove at dawn', 999);
   } else if (name === 'bite') {
     state.t = 30.2;
     state.hour = 18.65;
     state.spotId = 'channel';
     state.baitId = 'spoon';
     state.baitOwned = ['worm', 'spoon'];
-    state.coins = 132;
-    state.dayCatches = 5;
-    state.dayKg = 6.8;
-    state.dayCoins = 141;
-    state.bestToday = { name: 'Slate Trout', kg: 2.2 };
+    state.coins = 482;
+    state.dayCatches = 8;
+    state.dayKg = 11.6;
+    state.dayCoins = 512;
+    state.bestToday = { name: 'Golden Koi', kg: 2.84 };
     state.gearLevels = { rod: 1, line: 0, reel: 1, lantern: 1 };
     const pike = speciesById('bramble-pike');
     state.waitingFish = { species: pike, x: 768, y: 588, size: 258 };
@@ -614,10 +614,10 @@ function stageShot(name) {
     state.t = 44.0;
     state.hour = 11.2;
     state.spotId = 'reeds';
-    state.coins = 274;
+    state.coins = 482;
     state.dayCatches = 8;
     state.dayKg = 11.6;
-    state.dayCoins = 214;
+    state.dayCoins = 512;
     state.bestToday = { name: 'Golden Koi', kg: 2.84 };
     seedAlmanac([
       ['glass-minnow', 4, 0.24, 22], ['ember-perch', 5, 1.12, 128],
@@ -636,10 +636,15 @@ function stageShot(name) {
     state.coins = 386;
     state.dayCatches = 9;
     state.dayKg = 13.2;
-    state.dayCoins = 268;
-    state.bestToday = { name: 'Dusk Catfish', kg: 4.3 };
+    state.dayCoins = 586;
+    state.bestToday = { name: 'Golden Koi', kg: 2.84 };
     state.gearLevels = { rod: 1, line: 1, reel: 2, lantern: 2 };
-    seedAlmanac([['dusk-catfish', 2, 4.3, 356], ['moon-carp', 1, 1.8, 119]]);
+    seedAlmanac([
+      ['glass-minnow', 4, 0.24, 22], ['ember-perch', 5, 1.12, 128],
+      ['petal-sunfish', 3, 0.74, 74], ['slate-trout', 2, 2.2, 176],
+      ['mossback-carp', 2, 3.1, 168], ['copper-bream', 3, 1.9, 142],
+      ['golden-koi', 1, 2.84, 369],
+    ]);
     state.mode = 'idle';
     state.panel = 'shop';
   }
