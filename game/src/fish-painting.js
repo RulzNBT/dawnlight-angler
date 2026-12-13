@@ -116,13 +116,26 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.restore();
   }
 
-  // Pectoral fin, gill curve, eye, mouth.
+  // Pectoral fin (translucent, rayed), gill curve, eye, mouth.
+  ctx.save();
+  if (!flat) ctx.globalAlpha = 0.82;
   ctx.fillStyle = finColour;
   ctx.beginPath();
   ctx.moveTo(L * 0.2, H * 0.12);
   ctx.bezierCurveTo(L * 0.08, H * 0.42, -L * 0.02, H * 0.5, -L * 0.06, H * 0.44);
   ctx.bezierCurveTo(L * 0.02, H * 0.24, L * 0.1, H * 0.1, L * 0.2, H * 0.12);
   ctx.fill();
+  if (!flat && L > 90) {
+    ctx.strokeStyle = 'rgba(20,30,40,0.3)';
+    ctx.lineWidth = Math.max(1, L * 0.006);
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(L * 0.17, H * 0.15);
+      ctx.lineTo(L * (0.06 - i * 0.035), H * (0.3 + i * 0.055));
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 
   if (!flat) {
     ctx.save();
@@ -135,7 +148,7 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.stroke();
     ctx.restore();
 
-    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2.2, L * 0.032);
+    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2, L * 0.024);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(eyeX, eyeY, eyeR * 1.25, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#16202b';
@@ -245,15 +258,30 @@ function paintPattern(ctx, species, L, H, wig) {
         }
       }
       break;
-    case 'patch':
-      ctx.globalAlpha = 0.55;
+    case 'patch': {
+      // Koi patches over a faint scale lattice, so a big leaping fish
+      // reads as a fish and not a balloon.
+      ctx.globalAlpha = 0.3;
+      ctx.strokeStyle = species.back;
+      ctx.lineWidth = Math.max(1, L * 0.007);
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 9; col++) {
+          const x = L * (0.34 - col * 0.09) + (row % 2) * L * 0.045;
+          const y = H * (-0.4 + row * 0.2);
+          ctx.beginPath();
+          ctx.arc(x, y, L * 0.05, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 0.5;
       ctx.fillStyle = species.accent;
-      for (const [fx, fy, fr] of [[0.16, -0.22, 0.085], [-0.06, 0.14, 0.1], [-0.24, -0.16, 0.07]]) {
+      for (const [fx, fy, fr] of [[0.14, -0.26, 0.055], [-0.04, 0.18, 0.065], [-0.22, -0.14, 0.045], [0.3, 0.22, 0.04]]) {
         ctx.beginPath();
-        ctx.ellipse(fx * L, fy * H, fr * L, fr * H * 1.25, 0.5, 0, Math.PI * 2);
+        ctx.ellipse(fx * L, fy * H, fr * L, fr * H * 1.3, 0.5, 0, Math.PI * 2);
         ctx.fill();
       }
       break;
+    }
     case 'glowdots':
       ctx.globalAlpha = 0.9;
       for (let i = 0; i < 6; i++) {

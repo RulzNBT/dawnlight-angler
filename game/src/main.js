@@ -455,8 +455,9 @@ function render() {
   } else if (state.mode === 'waiting' || state.mode === 'bite') {
     const fish = state.waitingFish;
     if (fish) {
-      drawFish(ctx, fish.species, fish.x, fish.y, fish.size, -0.05, true,
-        { shadow: state.mode === 'bite' ? 0.95 : 0.68, wiggle: state.t * 5, glow: glow });
+      // Nose toward the bobber: the shadow is closing on the bait.
+      drawFish(ctx, fish.species, fish.x, fish.y, fish.size, -0.05, false,
+        { shadow: state.mode === 'bite' ? 0.85 : 0.62, wiggle: state.t * 5, glow: glow });
     }
     const sunk = state.mode === 'bite';
     const bobY = state.bobber.y + (sunk ? 9 : Math.sin(state.t * 2.1) * 2.4);
@@ -570,6 +571,12 @@ function stageShot(name) {
       state.almanac[id] = { count, bestKg, totalCoins };
     }
   };
+  // One coherent day-3 story across all four shots: gear and almanac are
+  // lifetime (bought/caught on earlier days), the counted catch and coins
+  // earned are today's, and the coin balance follows earn-minus-spend
+  // (156 + 438 earned - 90 spoon = 504; 504 + 74 - 140 glow grub = 438).
+  state.day = 3;
+  state.gearLevels = { rod: 1, line: 1, reel: 2, lantern: 2 };
   if (name === 'cover') {
     state.t = 12.4;
     state.hour = 6.15;
@@ -577,35 +584,33 @@ function stageShot(name) {
     state.baitId = 'worm';
     state.coins = 156;
     state.dayCatches = 3;
-    state.dayKg = 4.1;
-    state.dayCoins = 96;
-    state.bestToday = { name: 'Mossback Carp', kg: 3.1 };
-    state.gearLevels = { rod: 1, line: 1, reel: 1, lantern: 1 };
+    state.dayKg = 2.1;
+    state.dayCoins = 74;
+    state.bestToday = { name: 'Ember Perch', kg: 1.12 };
     seedAlmanac([['ember-perch', 3, 1.12, 96], ['petal-sunfish', 2, 0.74, 58], ['mossback-carp', 2, 3.1, 92]]);
     const koi = speciesById('golden-koi');
     state.fight = createFight(koi, 2.84, true, 0.62);
     Object.assign(state.fight, { distance: 0.42, tension: 0.68, strain: 0.22, stamina: 0.42 });
     state.bobber = { x: 940, y: 568, depth: 0.62 };
-    state.shotPose = { x: 842, y: 356, angle: -0.4, length: 272, airborne: true, surfaceY: 548 };
+    state.shotPose = { x: 856, y: 348, angle: -0.38, length: 236, airborne: true, surfaceY: 548 };
     state.mode = 'reeling';
     state.holding = true;
-    splash(842, 548, 46, 1.5);
+    splash(856, 548, 46, 1.5);
     for (const p of state.particles) { p.x += p.vx * 0.32; p.y += p.vy * 0.32 + 34; }
-    say('Golden Koi on the line!', '3 fish landed today · 96 coins earned · Lily Cove at dawn', 999);
+    say('Golden Koi on the line!', '3 fish landed today · 74 coins earned · Lily Cove at dawn', 999);
   } else if (name === 'bite') {
     state.t = 30.2;
     state.hour = 18.65;
     state.spotId = 'channel';
     state.baitId = 'spoon';
     state.baitOwned = ['worm', 'spoon'];
-    state.coins = 482;
+    state.coins = 504;
     state.dayCatches = 8;
     state.dayKg = 11.6;
     state.dayCoins = 512;
     state.bestToday = { name: 'Golden Koi', kg: 2.84 };
-    state.gearLevels = { rod: 1, line: 0, reel: 1, lantern: 1 };
     const pike = speciesById('bramble-pike');
-    state.waitingFish = { species: pike, x: 768, y: 588, size: 258 };
+    state.waitingFish = { species: pike, x: 752, y: 592, size: 234 };
     state.bobber = { x: 884, y: 542, depth: 0.78 };
     state.mode = 'bite';
     splash(884, 542, 8, 0.65);
@@ -614,7 +619,7 @@ function stageShot(name) {
     state.t = 44.0;
     state.hour = 11.2;
     state.spotId = 'reeds';
-    state.coins = 482;
+    state.coins = 504;
     state.dayCatches = 8;
     state.dayKg = 11.6;
     state.dayCoins = 512;
@@ -633,12 +638,11 @@ function stageShot(name) {
     state.spotId = 'channel';
     state.baitId = 'glow';
     state.baitOwned = ['worm', 'spoon', 'glow'];
-    state.coins = 386;
+    state.coins = 438;
     state.dayCatches = 9;
     state.dayKg = 13.2;
     state.dayCoins = 586;
     state.bestToday = { name: 'Golden Koi', kg: 2.84 };
-    state.gearLevels = { rod: 1, line: 1, reel: 2, lantern: 2 };
     seedAlmanac([
       ['glass-minnow', 4, 0.24, 22], ['ember-perch', 5, 1.12, 128],
       ['petal-sunfish', 3, 0.74, 74], ['slate-trout', 2, 2.2, 176],

@@ -33,8 +33,8 @@ function panelBoard(ctx, x, y, w, h, title, subtitle) {
   ctx.font = 'bold 34px Georgia, serif';
   ctx.fillText(title, x + 30, y + 48);
   if (subtitle) {
-    ctx.font = '19px Georgia, serif';
-    ctx.fillStyle = '#5d6b78';
+    ctx.font = 'bold 20px Georgia, serif';
+    ctx.fillStyle = '#46586a';
     ctx.fillText(subtitle, x + 30, y + 76);
   }
   ctx.restore();
@@ -391,12 +391,12 @@ export function drawLogPanel(ctx, s) {
       rec ? { wiggle: 1.2, glow: 0.7 } : { silhouette: true });
     ctx.textAlign = 'left';
     ctx.fillStyle = INK;
-    ctx.font = 'bold 19.5px Georgia, serif';
+    ctx.font = 'bold 21px Georgia, serif';
     ctx.fillText(rec ? species.name : '???', cx + 128, cy + 34);
-    ctx.font = '15px Georgia, serif';
+    ctx.font = '15.5px Georgia, serif';
     ctx.fillStyle = '#5d6b78';
     if (rec) {
-      ctx.fillText(`caught ×${rec.count}`, cx + 128, cy + 58);
+      ctx.fillText(`lifetime ×${rec.count}`, cx + 128, cy + 58);
       ctx.fillText(`best ${rec.bestKg.toFixed(2)} kg · ${rec.totalCoins}c`, cx + 128, cy + 80);
     } else {
       ctx.fillText('not caught yet', cx + 128, cy + 58);
@@ -435,7 +435,7 @@ export function drawShopPanel(ctx, s) {
     drawGearIcon(ctx, gear.icon, x + 56, ry + 37, lvl);
     ctx.textAlign = 'left';
     ctx.fillStyle = INK;
-    ctx.font = 'bold 20.5px Georgia, serif';
+    ctx.font = 'bold 22px Georgia, serif';
     ctx.fillText(maxed ? gear.levels[3] : `→ ${gear.levels[lvl + 1]}`, x + 94, ry + 32);
     ctx.font = '16.5px Georgia, serif';
     ctx.fillStyle = '#5d6b78';
@@ -519,7 +519,7 @@ export function drawShopPanel(ctx, s) {
   roundRect(ctx, x + 20, fy, w - 40, 48, 10);
   ctx.fill();
   ctx.fillStyle = INK;
-  ctx.font = 'bold 21px Georgia, serif';
+  ctx.font = 'bold 22.5px Georgia, serif';
   ctx.textAlign = 'left';
   ctx.fillText(`Today's takings: ${s.dayCatches} fish · ${s.dayKg.toFixed(1)} kg · ${s.dayCoins} coins earned · best ${s.bestLabel}`,
     x + 38, fy + 32);
