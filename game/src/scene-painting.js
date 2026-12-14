@@ -1,9 +1,13 @@
 // scene-painting.js — the mountain lake itself, painted procedurally each
-// frame: sky, peaks, pine shore, reflective water, the wooden dock and the
-// angler, and the seven Festival Cup rivals' boats on the horizon. Spot
-// dressing changes with the chosen water so all eight spots — reeds,
-// channel, lilies, falls, inlet, pine narrows, drowned orchard, obsidian
-// shelf — read as eight different places.
+// frame: sky, peaks, pine shore, the far reflective water, and then the
+// lake cut open — a cross-section diorama of the three sonar strata
+// (SURFACE / MIDWATER / DEEP bands with their own fish, kelp, bubbles and
+// rooted snags) so the depth decision is visible in the water itself.
+// Festival bunting is strung over the dock and across the shore, the
+// wooden dock and angler fish from it, and the seven Festival Cup rivals'
+// boats work the horizon. Spot dressing changes with the chosen water so
+// all eight spots — reeds, channel, lilies, falls, inlet, pine narrows,
+// drowned orchard, obsidian shelf — read as eight different places.
 
 import { sunPosition } from './day-cycle.js';
 
@@ -232,38 +236,124 @@ function drawPineShore(ctx, palette, t) {
   ctx.restore();
 }
 
+// The cutaway geometry: the foreground lake is sliced open along a
+// waterline that slopes with the painting's perspective (498 at the dock
+// shore, 538 at the right edge). Three strata bands hang below it, each
+// 64-70px deep, matching the sonar gauge's SURFACE / MIDWATER / DEEP.
+export const cutTopY = (x) => 498 + (x / VIEW.width) * 40;
+const bandTopY = (band, x) => cutTopY(x) + [0, 64, 134][band];
+
+function lerpRgb(day, night, dark) {
+  const c = day.map((v, i) => Math.round(v + (night[i] - v) * dark));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+function bandPolygon(ctx, band) {
+  const { width: W, height: H } = VIEW;
+  const top = (x) => bandTopY(band, x);
+  const bottom = band === 2 ? () => H : (x) => bandTopY(band + 1, x);
+  ctx.beginPath();
+  ctx.moveTo(0, top(0));
+  for (let x = 0; x <= W; x += 64) ctx.lineTo(x, top(x) + Math.sin(x * 0.02 + band * 2.1) * 2.2);
+  ctx.lineTo(W, bottom(W));
+  for (let x = W; x >= 0; x -= 64) ctx.lineTo(x, bottom(x) + (band === 2 ? 0 : Math.sin(x * 0.02 + (band + 1) * 2.1) * 2.2));
+  ctx.closePath();
+}
+
+// A strata resident: flat silhouette, fork tail, one pale eye. Dark
+// against the lit surface, near-black with a rim of light in the deep.
+function drawSilhouetteFish(ctx, x, y, len, flip, colour, alpha, wiggle, glowEye) {
+  const h = len * 0.3;
+  const wig = Math.sin(wiggle) * len * 0.045;
+  ctx.save();
+  ctx.translate(x, y);
+  if (flip) ctx.scale(-1, 1);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = colour;
+  // Fork tail.
+  ctx.beginPath();
+  ctx.moveTo(-len * 0.34, wig * 0.5);
+  ctx.quadraticCurveTo(-len * 0.5, -h * 0.42 + wig, -len * 0.58, -h * 0.72 + wig);
+  ctx.quadraticCurveTo(-len * 0.46, -h * 0.1 + wig, -len * 0.44, wig * 0.6);
+  ctx.quadraticCurveTo(-len * 0.46, h * 0.14 + wig, -len * 0.58, h * 0.72 + wig);
+  ctx.quadraticCurveTo(-len * 0.5, h * 0.42 + wig, -len * 0.34, wig * 0.5);
+  ctx.closePath(); ctx.fill();
+  // Body: wedge snout, deep shoulder, narrow peduncle.
+  ctx.beginPath();
+  ctx.moveTo(len * 0.52, 0);
+  ctx.bezierCurveTo(len * 0.4, -h * 0.44, len * 0.12, -h * 0.58, -len * 0.12, -h * 0.46);
+  ctx.bezierCurveTo(-len * 0.26, -h * 0.36, -len * 0.34, -h * 0.14 + wig * 0.4, -len * 0.36, wig * 0.5);
+  ctx.bezierCurveTo(-len * 0.26, h * 0.3, -len * 0.08, h * 0.52, len * 0.14, h * 0.5);
+  ctx.bezierCurveTo(len * 0.34, h * 0.46, len * 0.48, h * 0.2, len * 0.52, 0);
+  ctx.closePath(); ctx.fill();
+  // Dorsal fin.
+  ctx.beginPath();
+  ctx.moveTo(len * 0.14, -h * 0.48);
+  ctx.quadraticCurveTo(-len * 0.04, -h * 0.86, -len * 0.2, -h * 0.42);
+  ctx.closePath(); ctx.fill();
+  if (glowEye) {
+    ctx.globalAlpha = Math.min(1, alpha + 0.45);
+    ctx.strokeStyle = 'rgba(168,216,234,0.65)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(len * 0.44, -h * 0.18);
+    ctx.bezierCurveTo(len * 0.3, -h * 0.46, len * 0.02, -h * 0.56, -len * 0.18, -h * 0.42);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe98a';
+    ctx.shadowColor = '#ffe98a';
+    ctx.shadowBlur = 9;
+    ctx.beginPath(); ctx.arc(len * 0.38, -h * 0.14, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.globalAlpha = alpha * 0.85;
+    ctx.fillStyle = '#eaf6fb';
+    ctx.beginPath(); ctx.arc(len * 0.38, -h * 0.14, Math.max(1.8, len * 0.026), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawWater(ctx, palette, hour, t, sun) {
   const { width: W, height: H, horizonY } = VIEW;
-  const water = ctx.createLinearGradient(0, horizonY, 0, H);
+  const dark = palette.dark;
+
+  // Far water: the reflective surface from the pine shore down to the
+  // cutaway waterline. Rival boats and the falls live on this layer.
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, horizonY);
+  ctx.lineTo(W, horizonY);
+  ctx.lineTo(W, cutTopY(W));
+  ctx.lineTo(0, cutTopY(0));
+  ctx.closePath();
+  ctx.clip();
+  const water = ctx.createLinearGradient(0, horizonY, 0, cutTopY(W));
   water.addColorStop(0, palette.waterTop);
-  water.addColorStop(0.16, palette.waterDeep);
-  water.addColorStop(1, '#0d2436');
+  water.addColorStop(0.35, palette.waterDeep);
+  water.addColorStop(1, palette.waterDeep);
   ctx.fillStyle = water;
-  ctx.fillRect(0, horizonY, W, H - horizonY);
+  ctx.fillRect(0, horizonY, W, cutTopY(W) - horizonY);
 
   // Sun glitter path.
-  ctx.save();
   const pathWidth = sun.moon ? 70 : 150;
-  for (let i = 0; i < 90; i++) {
-    const y = horizonY + 8 + hash(i * 7 + 300) * (H - horizonY - 30);
-    const spread = pathWidth * (0.35 + (y - horizonY) / (H - horizonY));
+  for (let i = 0; i < 70; i++) {
+    const y = horizonY + 8 + hash(i * 7 + 300) * 118;
+    const spread = pathWidth * (0.35 + (y - horizonY) / 140);
     const x = sun.x + (hash(i * 7 + 301) - 0.5) * spread * 2 + Math.sin(t * 1.4 + i * 2.1) * 7;
-    const len = 12 + hash(i * 7 + 302) * 42 * (0.4 + (y - horizonY) / (H - horizonY));
+    const len = 12 + hash(i * 7 + 302) * 42 * (0.4 + (y - horizonY) / 140);
     ctx.globalAlpha = (sun.moon ? 0.35 : 0.5) * (0.4 + hash(i * 7 + 303) * 0.6);
     ctx.fillStyle = palette.sun;
     ctx.beginPath();
     ctx.ellipse(x, y, len / 2, 2.1, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.restore();
+  ctx.globalAlpha = 1;
 
-  // Slow wave lines.
-  ctx.save();
+  // Slow wave lines and sparkle flecks on the far surface.
   ctx.strokeStyle = 'rgba(255,255,255,0.20)';
   ctx.lineWidth = 1.6;
-  for (let row = 0; row < 9; row++) {
-    const y = horizonY + 26 + row * 34;
-    ctx.globalAlpha = 0.1 + row * 0.016;
+  for (let row = 0; row < 4; row++) {
+    const y = horizonY + 24 + row * 30;
+    ctx.globalAlpha = 0.1 + row * 0.02;
     ctx.beginPath();
     for (let x = 0; x <= W; x += 32) {
       const yy = y + Math.sin(x * 0.012 + t * 0.9 + row * 1.7) * 2.6;
@@ -271,12 +361,9 @@ function drawWater(ctx, palette, hour, t, sun) {
     }
     ctx.stroke();
   }
-  ctx.restore();
-
-  // Sparkle flecks across the whole surface, denser near the light path.
-  ctx.save();
-  for (let i = 0; i < 130; i++) {
-    const y = horizonY + 10 + hash(i * 11 + 800) * (H - horizonY - 36);
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < 80; i++) {
+    const y = horizonY + 10 + hash(i * 11 + 800) * 118;
     const x = hash(i * 11 + 801) * W + Math.sin(t * 1.8 + i * 2.7) * 6;
     const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 1.3 + i * 1.9));
     ctx.globalAlpha = 0.34 * tw * (sun.moon ? 0.7 : 1);
@@ -285,27 +372,207 @@ function drawWater(ctx, palette, hour, t, sun) {
     ctx.ellipse(x, y, 3 + hash(i * 11 + 802) * 9, 1.4, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.globalAlpha = 1;
   ctx.restore();
 
-  // Underwater depth: weed strands and the dark lake bed.
-  ctx.save();
-  ctx.strokeStyle = 'rgba(46,110,84,0.5)';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 26; i++) {
-    const x = 430 + hash(i * 9 + 400) * 820;
-    const h = 40 + hash(i * 9 + 401) * 90;
-    ctx.beginPath();
-    ctx.moveTo(x, H);
-    ctx.bezierCurveTo(x + Math.sin(t + i) * 9, H - h * 0.4, x - Math.sin(t * 0.8 + i) * 11, H - h * 0.75, x + Math.sin(t * 1.1 + i * 2) * 13, H - h);
-    ctx.stroke();
+  // ---- The cutaway: three strata bands below the waterline. ----
+  const bandColours = [
+    [[96, 186, 190], [36, 96, 118], [58, 142, 160], [24, 72, 96]],
+    [[44, 112, 142], [18, 58, 86], [30, 86, 118], [13, 44, 70]],
+    [[18, 58, 94], [9, 32, 58], [9, 34, 62], [5, 18, 38]],
+  ];
+  for (let band = 0; band < 3; band++) {
+    const [dayTop, nightTop, dayBot, nightBot] = bandColours[band];
+    const g = ctx.createLinearGradient(0, bandTopY(band, 0), 0, bandTopY(band, W) + 76);
+    g.addColorStop(0, lerpRgb(dayTop, nightTop, dark));
+    g.addColorStop(1, lerpRgb(dayBot, nightBot, dark));
+    ctx.fillStyle = g;
+    bandPolygon(ctx, band);
+    ctx.fill();
   }
-  ctx.fillStyle = 'rgba(6,20,30,0.55)';
+
+  ctx.save();
+  // Clip everything underwater to the cutaway slice.
+  ctx.beginPath();
+  ctx.moveTo(0, cutTopY(0));
+  ctx.lineTo(W, cutTopY(W));
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.clip();
+
+  // Light shafts slanting down from the waterline.
+  ctx.fillStyle = `rgba(255,244,200,${0.1 - dark * 0.055})`;
+  for (let i = 0; i < 5; i++) {
+    const x = 520 + i * 168 + Math.sin(t * 0.4 + i * 1.7) * 14;
+    ctx.beginPath();
+    ctx.moveTo(x, cutTopY(x));
+    ctx.lineTo(x + 54, cutTopY(x + 54));
+    ctx.lineTo(x + 118, H);
+    ctx.lineTo(x + 30, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Kelp rooted in the lake bed, blades reaching up through the bands.
+  for (let i = 0; i < 21; i++) {
+    const x = i < 5 ? 44 + hash(i * 9 + 430) * 360 : 452 + hash(i * 9 + 400) * 800;
+    const hgt = 108 + hash(i * 9 + 401) * 118;
+    const sway = Math.sin(t * 0.9 + i * 1.6) * 11;
+    for (let blade = 0; blade < 3; blade++) {
+      const bx = x + (blade - 1) * 7;
+      const bh = hgt * (0.72 + blade * 0.16);
+      ctx.strokeStyle = `rgba(${34 + blade * 12},${118 + blade * 16},${84 + blade * 10},${0.4 - dark * 0.13})`;
+      ctx.lineWidth = 3.9 - blade * 0.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(bx, H + 4);
+      ctx.bezierCurveTo(bx + sway * 0.5, H - bh * 0.4, bx - sway * 0.7, H - bh * 0.74, bx + sway, H - bh);
+      ctx.stroke();
+      // Leaf beads along the tallest blade.
+      if (blade === 2) {
+        ctx.fillStyle = `rgba(74,152,104,${0.55 - dark * 0.2})`;
+        for (let leaf = 1; leaf <= 3; leaf++) {
+          const ly = H - bh * (0.34 + leaf * 0.2);
+          const lx = bx + sway * (leaf * 0.24) + (leaf % 2 ? 8 : -8);
+          ctx.beginPath();
+          ctx.ellipse(lx, ly, 8.5, 3.6, leaf % 2 ? 0.6 : -0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
+  // Lake bed: dark silt, stones, a few shells catching the light.
+  ctx.fillStyle = `rgba(6,18,28,${0.62 + dark * 0.2})`;
   ctx.beginPath();
   ctx.moveTo(0, H);
-  for (let x = 0; x <= W; x += 80) ctx.lineTo(x, H - 16 - hash(x + 500) * 26);
+  for (let x = 0; x <= W; x += 80) ctx.lineTo(x, H - 13 - hash(x + 500) * 17);
   ctx.lineTo(W, H);
   ctx.closePath();
   ctx.fill();
+  for (let i = 0; i < 16; i++) {
+    const x = hash(i * 13 + 520) * W;
+    const r = 9 + hash(i * 13 + 521) * 17;
+    ctx.fillStyle = `rgba(70,88,102,${0.75 - dark * 0.3})`;
+    ctx.beginPath();
+    ctx.ellipse(x, H - 9 - hash(i * 13 + 522) * 8, r, r * 0.42, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Strata residents, each band with its own silhouettes. They cruise
+  // the full width (left fish show beside the log/shop panels) and wrap.
+  const swim = (seed, speed, span, from) => {
+    const raw = ((seed + t * speed) % span + span) % span;
+    const flip = Math.floor((seed + t * speed) / span) % 2 === 1;
+    return { x: flip ? from + span - raw : from + raw, flip };
+  };
+  const residents = [
+    // [band, seed, speed, span, from, len, laneOffset, alpha, colour, glow]
+    [0, 120, 21, 880, 430, 88, 30, 0.68, '#0d2c40', false],
+    [0, 560, 27, 880, 430, 66, 44, 0.6, '#123a4e', false],
+    [0, 240, 16, 520, 30, 74, 32, 0.66, '#0d2c40', false],
+    [1, 380, 15, 880, 430, 120, 98, 0.72, '#081e30', false],
+    [1, 760, 19, 880, 430, 92, 112, 0.62, '#0a2638', false],
+    [1, 90, 13, 520, 30, 96, 100, 0.68, '#081e30', false],
+    [2, 520, 10, 760, 540, 144, 150, 0.74, '#04101e', true],
+    [2, 180, 9, 520, 30, 108, 152, 0.7, '#04101e', true],
+  ];
+  for (const [band, seed, speed, span, from, len, lane, alpha, colour, glow] of residents) {
+    const { x, flip } = swim(seed, speed, span, from);
+    const y = cutTopY(x) + lane + Math.sin(t * 0.8 + seed) * 4;
+    drawSilhouetteFish(ctx, x, y, len, flip, colour, alpha, t * 4.4 + seed, glow);
+  }
+  // A minnow school glittering in the surface band.
+  const school = swim(300, 30, 880, 430);
+  for (let i = 0; i < 14; i++) {
+    const dx = (hash(i * 7 + 610) - 0.5) * 150;
+    const dy = (hash(i * 7 + 611) - 0.5) * 30;
+    const x = school.x + (school.flip ? -dx : dx);
+    drawSilhouetteFish(ctx, x, cutTopY(x) + 26 + dy + Math.sin(t * 3 + i * 2.2) * 2.4,
+      26 + hash(i * 7 + 612) * 10, school.flip, '#0d2c40', 0.62, t * 7 + i * 1.9, false);
+  }
+
+  // Bubble columns rising from the bed and the kelp roots.
+  ctx.strokeStyle = 'rgba(234,246,251,0.5)';
+  for (let i = 0; i < 30; i++) {
+    const x = 40 + hash(i * 11 + 640) * 1210 + Math.sin(t * 1.6 + i * 2.4) * 4;
+    const rise = (hash(i * 11 + 641) * 230 + t * (17 + hash(i * 11 + 642) * 15)) % 230;
+    const y = H - 16 - rise;
+    if (y < cutTopY(x) + 14) continue;
+    ctx.globalAlpha = 0.22 + 0.3 * (rise / 230);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(x, y, 2 + hash(i * 11 + 643) * 3.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.beginPath();
+    ctx.arc(x - 1.2, y - 1.4, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // Band boundaries: dashed survey lines, and the bright cut waterline
+  // with foam flecks where the slice meets the far surface.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(234,246,251,0.38)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([11, 9]);
+  for (const band of [1, 2]) {
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 32) {
+      const y = bandTopY(band, x) + Math.sin(x * 0.02 + band * 2.1) * 2.2;
+      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(255,250,230,0.9)';
+  ctx.lineWidth = 3.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 24) {
+    const y = cutTopY(x) + Math.sin(x * 0.03 + t * 1.6) * 2.4;
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,252,240,0.75)';
+  for (let i = 0; i < 42; i++) {
+    const x = hash(i * 7 + 660) * W + Math.sin(t * 1.2 + i * 2.6) * 5;
+    ctx.beginPath();
+    ctx.ellipse(x, cutTopY(x) + 3 + hash(i * 7 + 661) * 5, 5 + hash(i * 7 + 662) * 9, 1.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Strata labels riding inside their bands — right edge while fishing,
+// left of the side panels while the log or shop is open, so the depth
+// map is named in every scene without covering a panel.
+export function drawStrataLabels(ctx, palette, side) {
+  const labels = [
+    ['SURFACE · 0–3 m', '#dff3f7', 32],
+    ['MIDWATER · 3–9 m', '#bfe0ee', 84],
+    ['DEEP · 9–14 m', '#9fc6e8', 160],
+  ];
+  ctx.save();
+  ctx.font = 'bold 14.5px Georgia, serif';
+  for (const [text, colour, lane] of labels) {
+    const w = ctx.measureText(text).width + 22;
+    const x = side === 'left' ? 428 : 1176 - w;
+    const y = cutTopY(x + w / 2) + lane - 12;
+    ctx.fillStyle = 'rgba(8,20,32,0.66)';
+    roundRect(ctx, x, y, w, 24, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(234,246,251,0.35)';
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, x, y, w, 24, 12);
+    ctx.stroke();
+    ctx.fillStyle = colour;
+    ctx.textAlign = 'center';
+    ctx.fillText(text, x + w / 2, y + 16.5);
+  }
   ctx.restore();
 }
 
@@ -318,7 +585,7 @@ function drawMountainReflection(ctx, palette, t) {
     const wob = Math.sin(t * 0.8 + i * 2) * 6;
     ctx.beginPath();
     ctx.moveTo(x - 92 + wob, VIEW.horizonY + 4);
-    ctx.lineTo(x + wob, VIEW.horizonY + 86 + hash(i + 77) * 40);
+    ctx.lineTo(x + wob, VIEW.horizonY + 58 + hash(i + 77) * 24);
     ctx.lineTo(x + 92 + wob, VIEW.horizonY + 4);
     ctx.closePath();
     ctx.fill();
@@ -431,7 +698,7 @@ function drawWeather(ctx, palette, t, weatherId) {
     ctx.lineWidth = 1.4;
     for (let i = 0; i < 42; i++) {
       const x = 430 + hash(i * 7 + 1200) * 820;
-      const y = 440 + hash(i * 7 + 1201) * 250;
+      const y = 438 + hash(i * 7 + 1201) * 88;
       const r = 4 + ((t * 26 + i * 7) % 17);
       ctx.globalAlpha = 0.45 * (1 - r / 21);
       ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.32, 0, 0, Math.PI * 2); ctx.stroke();
@@ -501,7 +768,7 @@ function drawPineNarrows(ctx, palette, t, layer) {
       }
       ctx.fillStyle = 'rgba(255,255,255,0.20)';
       ctx.beginPath();
-      ctx.ellipse(x, 556 + Math.sin(t * 1.2 + i) * 2, 27, 4.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, cutTopY(x) + 4 + Math.sin(t * 1.2 + i) * 2, 27, 4.6, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.fillStyle = palette.dark > 0.5 ? 'rgba(10,26,22,0.5)' : 'rgba(30,70,52,0.34)';
@@ -550,7 +817,7 @@ function drawDrownedOrchard(ctx, palette, t, layer) {
     // Fallen apples drifting on the surface.
     for (let i = 0; i < 12; i++) {
       const x = 540 + hash(i + 2450) * 700 + Math.sin(t * 0.5 + i * 2) * 6;
-      const y = 540 + hash(i + 2451) * 110;
+      const y = cutTopY(x) + 6 + hash(i + 2451) * 16;
       ctx.fillStyle = '#c94a34';
       ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.3)';
@@ -705,7 +972,7 @@ function drawLilyPads(ctx, palette, t, layer) {
   ctx.save();
   for (let i = 0; i < count; i++) {
     const x = front ? 900 + hash(i * 13 + 700) * 370 : 500 + hash(i * 13 + 720) * 720;
-    const y = front ? 640 + hash(i * 13 + 701) * 62 : 470 + hash(i * 13 + 721) * 150;
+    const y = front ? cutTopY(x) + 18 + hash(i * 13 + 701) * 26 : 458 + hash(i * 13 + 721) * 52;
     const r = (front ? 33 : 27) + hash(i * 13 + 702) * 20;
     const bob = Math.sin(t * 0.8 + i * 2.2) * 2;
     ctx.fillStyle = palette.dark > 0.5 ? '#1e4034' : '#3f7d52';
@@ -756,20 +1023,20 @@ function drawChannelMarks(ctx, palette, t, layer) {
     const bob = Math.sin(t * 1.3) * 4;
     ctx.fillStyle = '#c94f38';
     ctx.beginPath();
-    ctx.moveTo(880, 470 + bob);
-    ctx.lineTo(902, 512 + bob);
-    ctx.lineTo(858, 512 + bob);
+    ctx.moveTo(880, 482 + bob);
+    ctx.lineTo(902, 524 + bob);
+    ctx.lineTo(858, 524 + bob);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = '#f4ead8';
-    ctx.fillRect(866, 492 + bob, 28, 8);
+    ctx.fillRect(866, 504 + bob, 28, 8);
     if (palette.dark > 0.3) {
       const blink = (Math.sin(t * 2.6) > 0.55) ? 0.95 : 0.12;
       ctx.globalAlpha = blink;
       ctx.shadowColor = '#ffdf7a';
       ctx.shadowBlur = 26;
       ctx.fillStyle = '#ffdf7a';
-      ctx.beginPath(); ctx.arc(880, 464 + bob, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(880, 476 + bob, 6, 0, Math.PI * 2); ctx.fill();
       ctx.globalAlpha = 1;
       ctx.shadowBlur = 0;
     }
@@ -783,7 +1050,7 @@ function drawFireflies(ctx, t, dark) {
   ctx.save();
   for (let i = 0; i < 26; i++) {
     const x = 420 + hash(i * 17 + 800) * 820 + Math.sin(t * 0.5 + i * 2.7) * 26;
-    const y = 430 + hash(i * 17 + 801) * 200 + Math.cos(t * 0.7 + i * 1.9) * 16;
+    const y = 424 + hash(i * 17 + 801) * 76 + Math.cos(t * 0.7 + i * 1.9) * 10;
     const pulse = Math.max(0, Math.sin(t * 1.8 + i * 3.1));
     ctx.globalAlpha = dark * pulse * 0.9;
     ctx.shadowColor = '#ffe98a';
@@ -813,17 +1080,109 @@ function drawBirds(ctx, palette, t, hour) {
   ctx.restore();
 }
 
+
+// Festival bunting: two striped poles over the dock and a second strand
+// running off along the shore, pennants in the cup colours. Drawn behind
+// the angler and the hooked fish, in front of the mountains and falls,
+// so the Festival Cup identity is in every scene — cover, bite, and the
+// strip of lake left visible beside the log and shop panels.
+const BUNTING_COLOURS = ['#e4572e', '#f2b234', '#2a9d8f', '#f4ead8', '#7b5ea7', '#e88ca0'];
+
+function drawBuntingStrand(ctx, t, x0, y0, cx, cy, x1, y1, count, pw, ph, colourOffset) {
+  const point = (u) => ({
+    x: (1 - u) * (1 - u) * x0 + 2 * u * (1 - u) * cx + u * u * x1,
+    y: (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * cy + u * u * y1,
+  });
+  ctx.save();
+  ctx.strokeStyle = 'rgba(44,33,24,0.85)';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.quadraticCurveTo(cx, cy, x1, y1);
+  ctx.stroke();
+  for (let i = 0; i < count; i++) {
+    const u = (i + 0.5) / count;
+    const p = point(u);
+    const sway = Math.sin(t * 2.1 + i * 1.35 + colourOffset) * 0.07;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(sway);
+    ctx.fillStyle = BUNTING_COLOURS[(i + colourOffset) % BUNTING_COLOURS.length];
+    ctx.beginPath();
+    ctx.moveTo(-pw / 2, 0);
+    ctx.lineTo(pw / 2, 0);
+    ctx.lineTo(0, ph);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.14)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(pw / 2, 0);
+    ctx.lineTo(0, ph);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawFestivalBunting(ctx, palette, t) {
+  ctx.save();
+  // The far strand first, so the dock strand overlaps it at the pole.
+  drawBuntingStrand(ctx, t, 462, 248, 884, 304, 1288, 200, 17, 23, 28, 3);
+  drawBuntingStrand(ctx, t, 30, 248, 246, 320, 462, 248, 13, 27, 33, 0);
+  // Striped festival poles: one at the sign end of the dock, one moored
+  // off the dock's end with its foot in the cutaway surface band.
+  for (const px of [30, 462]) {
+    const baseY = px === 30 ? VIEW.dockY - 10 : cutTopY(px) + 46;
+    for (let i = 0; i < 9; i++) {
+      const y = 248 + i * ((baseY - 248) / 9);
+      ctx.fillStyle = i % 2 ? '#f4ead8' : '#c94f38';
+      if (palette.dark > 0.5) ctx.fillStyle = i % 2 ? '#b8a888' : '#8f3a2a';
+      ctx.fillRect(px - 4.5, y, 9, (baseY - 248) / 9 + 1);
+    }
+    ctx.fillStyle = '#f2b234';
+    ctx.beginPath(); ctx.arc(px, 242, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = BUNTING_COLOURS[px === 30 ? 2 : 4];
+    ctx.beginPath();
+    ctx.moveTo(px, 236);
+    ctx.lineTo(px + 24 + Math.sin(t * 3 + px) * 2.5, 243);
+    ctx.lineTo(px, 250);
+    ctx.closePath(); ctx.fill();
+    if (px === 462) {
+      ctx.strokeStyle = 'rgba(255,252,240,0.65)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(px, cutTopY(px) + 5 + Math.sin(t * 1.4) * 1.6, 26, 5.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 // The dock, lantern post, bucket, spot sign and the angler. Returns the rod
 // tip so the caller can tie the line to it. rodAngle/rodBend drive the pose:
 // charging pulls back, a hooked fish bends the rod deep.
 export function drawDockAndAngler(ctx, palette, t, opts) {
   const { dockY, anglerX } = VIEW;
+  drawFestivalBunting(ctx, palette, t);
   ctx.save();
 
-  // Dock posts into the water.
+  // Dock posts down through the cutaway bands, cross-braced below the
+  // waterline with algae at the surface band — the dock's underwater
+  // structure is part of the cross-section.
+  ctx.strokeStyle = palette.dark > 0.5 ? 'rgba(36,26,18,0.9)' : 'rgba(76,56,38,0.9)';
+  ctx.lineWidth = 9;
+  ctx.lineCap = 'round';
+  for (const [ax, bx] of [[43, 157], [157, 269], [269, 381]]) {
+    ctx.beginPath(); ctx.moveTo(ax, dockY + 26); ctx.lineTo(bx, dockY + 104); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, dockY + 26); ctx.lineTo(ax, dockY + 104); ctx.stroke();
+  }
   ctx.fillStyle = palette.dark > 0.5 ? '#2c2118' : '#4c3826';
   for (const px of [36, 150, 262, 374]) {
     ctx.fillRect(px, dockY, 15, 150);
+    ctx.fillStyle = 'rgba(74,152,104,0.55)';
+    ctx.fillRect(px, cutTopY(px) + 2, 15, 13);
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
     ctx.beginPath();
     ctx.ellipse(px + 7, dockY + 128 + Math.sin(t * 1.2 + px) * 2, 24, 4.5, 0, 0, Math.PI * 2);
@@ -1263,6 +1622,62 @@ export function roundRect(ctx, x, y, w, h, r) {
 // log breaking the surface, with a warning ring while it is still ahead.
 export function drawSnag(ctx, x, y, kind, t, warning) {
   ctx.save();
+  // The rooted part below the surface, seen in the cutaway: a rock
+  // column tapering into the midwater, or a drowned log's root fan.
+  // Steering clear matters because this is what the line drags over.
+  if (kind === 'log') {
+    ctx.strokeStyle = 'rgba(44,32,20,0.92)';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 4);
+    ctx.quadraticCurveTo(x + 2, y + 44, x - 12, y + 82);
+    ctx.stroke();
+    ctx.lineWidth = 5.5;
+    for (const [dx, dy] of [[-38, 66], [-18, 88], [14, 84], [34, 58]]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y + 34);
+      ctx.quadraticCurveTo(x + dx * 0.5, y + dy * 0.72, x + dx, y + dy);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(74,152,104,0.6)';
+    ctx.lineWidth = 3.4;
+    for (let i = 0; i < 4; i++) {
+      const rx = x - 26 + i * 17;
+      ctx.beginPath();
+      ctx.moveTo(rx, y + 58 + (i % 2) * 16);
+      ctx.quadraticCurveTo(rx + Math.sin(t + i * 2) * 5, y + 34, rx + Math.sin(t * 1.2 + i) * 7, y + 16);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(36,46,58,0.94)';
+    ctx.beginPath();
+    ctx.moveTo(x - 36, y + 6);
+    ctx.lineTo(x - 20, y + 62);
+    ctx.lineTo(x - 8, y + 98);
+    ctx.lineTo(x + 18, y + 92);
+    ctx.lineTo(x + 30, y + 44);
+    ctx.lineTo(x + 38, y + 6);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(90,104,120,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(x - 20, y + 62);
+    ctx.lineTo(x - 2, y + 20);
+    ctx.lineTo(x + 16, y + 52);
+    ctx.lineTo(x + 4, y + 88);
+    ctx.lineTo(x - 8, y + 98);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(74,152,104,0.65)';
+    ctx.lineWidth = 3.6;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const rx = x - 24 + i * 16;
+      ctx.beginPath();
+      ctx.moveTo(rx, y + 74 - (i % 2) * 18);
+      ctx.quadraticCurveTo(rx + Math.sin(t + i * 2.2) * 5, y + 44, rx + Math.sin(t * 1.1 + i) * 7, y + 22);
+      ctx.stroke();
+    }
+  }
   ctx.fillStyle = 'rgba(10,24,38,0.35)';
   ctx.beginPath(); ctx.ellipse(x, y + 10, 46, 7, 0, 0, Math.PI * 2); ctx.fill();
   if (warning) {

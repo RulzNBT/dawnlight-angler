@@ -105,14 +105,14 @@ export function drawHud(ctx, s) {
     ctx.font = 'bold 16.5px Georgia, serif';
     const cw = ctx.measureText(chipText).width + 32;
     ctx.fillStyle = 'rgba(20,26,18,0.82)';
-    roundRect(ctx, 18, 72, cw, 36, 18);
+    roundRect(ctx, 18, 70, cw, 32, 16);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,215,106,0.75)';
     ctx.lineWidth = 1.6;
-    roundRect(ctx, 18, 72, cw, 36, 18);
+    roundRect(ctx, 18, 70, cw, 32, 16);
     ctx.stroke();
     ctx.fillStyle = '#ffe9b0';
-    ctx.fillText(chipText, 34, 96);
+    ctx.fillText(chipText, 34, 92);
   }
 
   // Day arc.
@@ -135,22 +135,22 @@ export function drawHud(ctx, s) {
   // Counted catch and coins: the day's worth, always on screen.
   const chip = (x, w) => {
     ctx.fillStyle = 'rgba(12,26,40,0.78)';
-    roundRect(ctx, x, 14, w, 48, 24);
+    roundRect(ctx, x, 14, w, 42, 21);
     ctx.fill();
     ctx.strokeStyle = 'rgba(253,246,227,0.35)';
     ctx.lineWidth = 1.6;
-    roundRect(ctx, x, 14, w, 48, 24);
+    roundRect(ctx, x, 14, w, 42, 21);
     ctx.stroke();
   };
   chip(640, 220);
-  fishIcon(ctx, 668, 38, 1.15);
+  fishIcon(ctx, 668, 35, 1.15);
   ctx.fillStyle = '#fdf6e3';
   ctx.font = 'bold 24px Georgia, serif';
-  ctx.fillText(s.creelCount ? `${s.dayCatches} fish · creel ${s.creelCount}` : `${s.dayCatches} fish`, 692, 47);
+  ctx.fillText(s.creelCount ? `${s.dayCatches} fish · creel ${s.creelCount}` : `${s.dayCatches} fish`, 692, 44);
   chip(874, 158);
-  coinIcon(ctx, 904, 38, 12);
+  coinIcon(ctx, 904, 35, 12);
   ctx.fillStyle = '#ffd76a';
-  ctx.fillText(`${s.coins}`, 926, 47);
+  ctx.fillText(`${s.coins}`, 926, 44);
 
   ctx.textAlign = 'right';
   ctx.font = 'bold 19px Georgia, serif';
@@ -223,14 +223,14 @@ export function drawControlStrip(ctx, s) {
 export function drawPromptBanner(ctx, text, sub, colour = '#ffd76a') {
   ctx.save();
   ctx.textAlign = 'center';
-  let titleSize = 33;
+  let titleSize = 30;
   ctx.font = `bold ${titleSize}px Georgia, serif`;
   while (ctx.measureText(text).width > 640 && titleSize > 22) {
     titleSize -= 2;
     ctx.font = `bold ${titleSize}px Georgia, serif`;
   }
   const textW = ctx.measureText(text).width;
-  let subSize = 19.5;
+  let subSize = 17.5;
   ctx.font = `${subSize}px Georgia, serif`;
   while (sub && ctx.measureText(sub).width > 680 && subSize > 13) {
     subSize -= 1;
@@ -239,7 +239,7 @@ export function drawPromptBanner(ctx, text, sub, colour = '#ffd76a') {
   const subW = sub ? ctx.measureText(sub).width : 0;
   ctx.font = `bold ${titleSize}px Georgia, serif`;
   const w = Math.min(736, Math.max(textW, subW) + 56);
-  const y = 116, h = sub ? 74 : 54;
+  const y = 112, h = sub ? 64 : 48;
   ctx.fillStyle = 'rgba(12,26,40,0.84)';
   roundRect(ctx, 640 - w / 2, y, w, h, 14);
   ctx.fill();
@@ -248,11 +248,11 @@ export function drawPromptBanner(ctx, text, sub, colour = '#ffd76a') {
   roundRect(ctx, 640 - w / 2, y, w, h, 14);
   ctx.stroke();
   ctx.fillStyle = colour;
-  ctx.fillText(text, 640, y + 36);
+  ctx.fillText(text, 640, y + 32);
   if (sub) {
     ctx.font = `${subSize}px Georgia, serif`;
     ctx.fillStyle = '#fdf6e3';
-    ctx.fillText(sub, 640, y + 62);
+    ctx.fillText(sub, 640, y + 55);
   }
   ctx.restore();
 }

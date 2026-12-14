@@ -5,7 +5,11 @@
 [![reward](https://make.fun/badge/best-fishing-game-20261213-1200/RulzNBT/dawnlight-angler/reward.svg)](https://make.fun/bounty/best-fishing-game-20261213-1200)
 
 One day of fishing on a mountain lake, from first light to lantern-light —
-and one day to win the Dawnlight Festival Cup. Hold to charge your cast,
+and one day to win the Dawnlight Festival Cup. The lake is cut open like a
+diorama: below the bright waterline the three sonar strata — SURFACE,
+MIDWATER and DEEP — are visible bands with their own fish, kelp, bubbles
+and rooted snags, and festival bunting is strung over the dock and along
+the shore for the cup. Hold to charge your cast,
 land the bobber in the spot's sweet depth, press the moment it dives, then
 fight the fish against line tension and steer it clear of the rocks and
 drowned logs between it and the dock — ease off when it surges, steer with

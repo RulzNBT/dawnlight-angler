@@ -7,7 +7,7 @@
 import { SPECIES, SPOTS, BAITS, GEAR, WEATHERS, CONTRACT_POOL, speciesById, pickSpecies, rollWeightKg, catchValueCoins, qualityOf, rarityOf } from './species-and-spots.js';
 import { paletteAtHour, DAY_END_HOUR } from './day-cycle.js';
 import { drawFish, fishMouthPoint } from './fish-painting.js';
-import { VIEW, drawBackdrop, drawDockAndAngler, drawSpotDressing, drawForegroundReeds, drawSnag, drawFishingLine, drawBobber, drawRipple, drawSplashParticles } from './scene-painting.js';
+import { VIEW, drawBackdrop, drawDockAndAngler, drawSpotDressing, drawForegroundReeds, drawStrataLabels, drawSnag, drawFishingLine, drawBobber, drawRipple, drawSplashParticles } from './scene-painting.js';
 import { drawSonarGauge, nextStrata, strataById, layerOfSpecies } from './sonar-depth.js';
 import { castLanding, biteDelaySeconds, createFight, updateFight, fightFishPose, nextSnag } from './cast-and-reel.js';
 import { marketQuote, creelValue, topMovers } from './market-board.js';
@@ -667,7 +667,7 @@ function ambientShadows(palette) {
     const drawX = flip ? 480 + span - (x - 480) : x;
     const y = 560 + i * 46 + Math.sin(state.t * 0.9 + i * 2) * 7;
     drawFish(ctx, SPECIES[(i * 4 + 1) % SPECIES.length], drawX, y, 92 + i * 22,
-      flip ? 0.04 : -0.04, flip, { shadow: 0.1 + palette.dark * 0.05, wiggle: state.t * 4 + i * 2 });
+      flip ? 0.04 : -0.04, flip, { shadow: 0.17 + palette.dark * 0.06, wiggle: state.t * 4 + i * 2 });
   }
 }
 
@@ -743,6 +743,9 @@ function render() {
   drawSplashParticles(ctx, state.particles);
   drawSpotDressing(ctx, palette, state.t, state.spotId, 'front');
   drawForegroundReeds(ctx, palette, state.t);
+  // Name the cutaway bands; beside the side panels the labels move left
+  // so they stay in the visible strip of lake.
+  drawStrataLabels(ctx, palette, (state.panel === 'log' || state.panel === 'shop') ? 'left' : 'right');
 
   state.regions = [];
   if (state.mode !== 'title' && !state.panel) {
