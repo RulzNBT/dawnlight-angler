@@ -1,7 +1,9 @@
 // scene-painting.js — the mountain lake itself, painted procedurally each
 // frame: sky, peaks, pine shore, reflective water, the wooden dock and the
-// angler. Spot dressing (reeds, lilies, the channel buoy) changes with the
-// chosen fishing spot so the three spots read as three places.
+// angler, and the seven Festival Cup rivals' boats on the horizon. Spot
+// dressing changes with the chosen water so all eight spots — reeds,
+// channel, lilies, falls, inlet, pine narrows, drowned orchard, obsidian
+// shelf — read as eight different places.
 
 import { sunPosition } from './day-cycle.js';
 
@@ -12,7 +14,7 @@ function hash(n) {
   return s - Math.floor(s);
 }
 
-export function drawBackdrop(ctx, palette, hour, t, spotId, lanternLevel, weatherId = 'clear') {
+export function drawBackdrop(ctx, palette, hour, t, spotId, lanternLevel, weatherId = 'clear', rivals = []) {
   const { width: W, horizonY } = VIEW;
   const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
   sky.addColorStop(0, palette.skyTop);
@@ -44,6 +46,7 @@ export function drawBackdrop(ctx, palette, hour, t, spotId, lanternLevel, weathe
   drawPineShore(ctx, palette, t);
   drawWater(ctx, palette, hour, t, sun);
   drawMountainReflection(ctx, palette, t);
+  drawRivalBoats(ctx, palette, t, rivals);
   drawSpotDressing(ctx, palette, t, spotId, 'back');
   if (palette.dark > 0.35) drawFireflies(ctx, t, palette.dark);
   drawBirds(ctx, palette, t, hour);
@@ -323,6 +326,92 @@ function drawMountainReflection(ctx, palette, t) {
   ctx.restore();
 }
 
+// The seven Festival Cup rivals, fishing their own boats along the far
+// shore: hull, seated angler, rod, and a coloured pennant per rival. They
+// bob and cast while you do, so the cup is visible in every scene.
+function drawRivalBoats(ctx, palette, t, rivals) {
+  if (!rivals.length) return;
+  ctx.save();
+  rivals.forEach((rival, i) => {
+    const x = 520 + i * 108 + Math.sin(t * 0.22 + i * 1.9) * 7;
+    const y = 424 + (i % 3) * 13 + Math.sin(t * 1.1 + i * 2.3) * 2.2;
+    const s = 0.82 + (i % 3) * 0.14;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.globalAlpha = 0.92;
+    // Reflection smear.
+    ctx.fillStyle = 'rgba(10,24,38,0.35)';
+    ctx.beginPath(); ctx.ellipse(0, 13, 34, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    // Hull.
+    ctx.fillStyle = palette.dark > 0.5 ? '#2c2118' : '#5c4230';
+    ctx.beginPath();
+    ctx.moveTo(-34, 0); ctx.lineTo(34, 0); ctx.lineTo(25, 12); ctx.lineTo(-25, 12);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = rival.flag;
+    ctx.fillRect(-34, -3, 68, 4);
+    // Seated angler with hat, rod arcing over the water.
+    const lean = Math.sin(t * 0.9 + i * 2.7) * 2;
+    ctx.fillStyle = palette.dark > 0.5 ? '#22262e' : '#37424e';
+    ctx.beginPath(); ctx.ellipse(-4 + lean, -13, 8, 12, 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8b58c';
+    ctx.beginPath(); ctx.arc(-2 + lean, -28, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rival.flag;
+    ctx.beginPath(); ctx.ellipse(-2 + lean, -32, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,24,18,0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(2 + lean, -18);
+    ctx.quadraticCurveTo(24, -34, 44, -30 + Math.sin(t * 1.7 + i) * 3);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(244,248,252,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(44, -30 + Math.sin(t * 1.7 + i) * 3);
+    ctx.lineTo(48, 4);
+    ctx.stroke();
+    // Pennant on the stern post.
+    ctx.strokeStyle = '#2c2118';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-30, -30); ctx.stroke();
+    ctx.fillStyle = rival.flag;
+    ctx.beginPath();
+    ctx.moveTo(-30, -30);
+    ctx.lineTo(-30 + 17 + Math.sin(t * 3 + i * 2) * 2.5, -25);
+    ctx.lineTo(-30, -20);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
+// Dark foreground reeds framing the bottom corners, so the lake has depth
+// in front of the dock as well as behind it.
+export function drawForegroundReeds(ctx, palette, t) {
+  ctx.save();
+  for (const side of [0, 1]) {
+    for (let i = 0; i < 15; i++) {
+      const baseX = side === 0 ? hash(i * 13 + 2100) * 150 - 18 : 1130 + hash(i * 13 + 2200) * 168;
+      const h = 92 + hash(i * 13 + 2101) * 128;
+      const sway = Math.sin(t * 0.8 + i * 1.4 + side * 3) * 7;
+      ctx.strokeStyle = palette.dark > 0.4 ? 'rgba(8,22,18,0.92)' : 'rgba(24,54,38,0.88)';
+      ctx.lineWidth = 5.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(baseX, 724);
+      ctx.quadraticCurveTo(baseX + sway * 0.35, 724 - h * 0.6, baseX + sway, 724 - h);
+      ctx.stroke();
+      if (i % 4 === 0) {
+        ctx.fillStyle = palette.dark > 0.4 ? 'rgba(26,18,10,0.95)' : 'rgba(84,58,32,0.95)';
+        ctx.beginPath();
+        ctx.ellipse(baseX + sway, 724 - h - 13, 5.5, 19, sway * 0.012, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function drawWeather(ctx, palette, t, weatherId) {
   ctx.save();
   if (weatherId === 'rain') {
@@ -376,7 +465,143 @@ export function drawSpotDressing(ctx, palette, t, spotId, layer) {
   else if (spotId === 'lilies') drawLilyPads(ctx, palette, t, layer);
   else if (spotId === 'falls') drawFalls(ctx, palette, t, layer);
   else if (spotId === 'inlet') drawInlet(ctx, palette, t, layer);
+  else if (spotId === 'narrows') drawPineNarrows(ctx, palette, t, layer);
+  else if (spotId === 'orchard') drawDrownedOrchard(ctx, palette, t, layer);
+  else if (spotId === 'shelf') drawObsidianShelf(ctx, palette, t, layer);
   else drawChannelMarks(ctx, palette, t, layer);
+}
+
+// Pine Narrows: drowned trunks standing in the water, shade and ambush.
+function drawPineNarrows(ctx, palette, t, layer) {
+  ctx.save();
+  if (layer === 'back') {
+    for (let i = 0; i < 9; i++) {
+      const x = 560 + i * 82 + hash(i + 2300) * 34;
+      const top = 300 + hash(i + 2301) * 66;
+      const lean = (hash(i + 2302) - 0.5) * 22;
+      ctx.strokeStyle = palette.dark > 0.5 ? '#1c1712' : '#4a3826';
+      ctx.lineWidth = 11 - (i % 3) * 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x, 560);
+      ctx.quadraticCurveTo(x + lean * 0.4, (top + 560) / 2, x + lean, top);
+      ctx.stroke();
+      ctx.lineWidth = 4.5;
+      for (let b = 0; b < 3; b++) {
+        const by = top + 26 + b * 34;
+        const dir = b % 2 ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(x + lean * (1 - b * 0.22), by);
+        ctx.quadraticCurveTo(x + lean + dir * 30, by - 12, x + lean + dir * 48, by - 26);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.20)';
+      ctx.beginPath();
+      ctx.ellipse(x, 556 + Math.sin(t * 1.2 + i) * 2, 27, 4.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = palette.dark > 0.5 ? 'rgba(10,26,22,0.5)' : 'rgba(30,70,52,0.34)';
+    ctx.beginPath(); ctx.ellipse(920, 520, 380, 90, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    drawReeds(ctx, palette, t, 'front');
+  }
+  ctx.restore();
+}
+
+// Drowned Orchard: apple crowns breaking the surface, fruit bobbing.
+function drawDrownedOrchard(ctx, palette, t, layer) {
+  ctx.save();
+  if (layer === 'back') {
+    for (let i = 0; i < 7; i++) {
+      const x = 580 + i * 104 + hash(i + 2400) * 40;
+      const y = 472 + (i % 3) * 30;
+      const r = 44 + hash(i + 2401) * 26;
+      ctx.strokeStyle = palette.dark > 0.5 ? '#241a12' : '#54402c';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(x, y + 58);
+      ctx.quadraticCurveTo(x + 8, y + 18, x, y - r * 0.4);
+      ctx.stroke();
+      for (let c = 0; c < 6; c++) {
+        const cx = x + (hash(i * 7 + c + 2410) - 0.5) * r * 1.5;
+        const cy = y - r * 0.42 + (hash(i * 7 + c + 2420) - 0.5) * r * 0.7 + Math.sin(t * 0.9 + i + c) * 2;
+        ctx.fillStyle = palette.dark > 0.5 ? 'rgba(22,48,34,0.94)' : 'rgba(58,110,66,0.94)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, r * 0.46, r * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let a = 0; a < 7; a++) {
+        const ax = x + (hash(i * 11 + a + 2430) - 0.5) * r * 1.6;
+        const ay = y - r * 0.4 + (hash(i * 11 + a + 2440) - 0.4) * r * 0.8;
+        ctx.fillStyle = '#d94f38';
+        ctx.beginPath(); ctx.arc(ax, ay, 5.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath(); ctx.arc(ax - 1.6, ay - 1.8, 1.7, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 34 + Math.sin(t * 1.1 + i) * 2, r * 0.95, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Fallen apples drifting on the surface.
+    for (let i = 0; i < 12; i++) {
+      const x = 540 + hash(i + 2450) * 700 + Math.sin(t * 0.5 + i * 2) * 6;
+      const y = 540 + hash(i + 2451) * 110;
+      ctx.fillStyle = '#c94a34';
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(x, y + 3, 12, 3, 0, 0, Math.PI); ctx.stroke();
+    }
+  } else {
+    drawLilyPads(ctx, palette, t, 'front');
+  }
+  ctx.restore();
+}
+
+// Obsidian Shelf: black glass rock, a glowing crack, deep cold water.
+function drawObsidianShelf(ctx, palette, t, layer) {
+  ctx.save();
+  if (layer === 'back') {
+    ctx.fillStyle = 'rgba(6,14,26,0.55)';
+    ctx.beginPath(); ctx.ellipse(920, 580, 420, 130, 0, 0, Math.PI * 2); ctx.fill();
+    for (const [x, y, r] of [[1080, 470, 88], [1180, 500, 62], [620, 458, 40], [960, 452, 48]]) {
+      ctx.fillStyle = palette.dark > 0.5 ? '#10141e' : '#232a38';
+      ctx.beginPath();
+      ctx.moveTo(x - r, y + r * 0.34);
+      ctx.lineTo(x - r * 0.55, y - r * 0.5);
+      ctx.lineTo(x - r * 0.1, y - r * 0.72);
+      ctx.lineTo(x + r * 0.42, y - r * 0.44);
+      ctx.lineTo(x + r, y + r * 0.34);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(190,225,245,0.20)';
+      ctx.beginPath();
+      ctx.moveTo(x - r * 0.1, y - r * 0.72);
+      ctx.lineTo(x + r * 0.42, y - r * 0.44);
+      ctx.lineTo(x + r * 0.12, y - r * 0.1);
+      ctx.lineTo(x - r * 0.3, y - r * 0.34);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(x, y + r * 0.38, r * 1.08, r * 0.16, 0, 0, Math.PI);
+      ctx.stroke();
+    }
+    // A teal crack glowing in the biggest rock, breathing slowly.
+    const glow = 0.45 + Math.sin(t * 1.4) * 0.25;
+    ctx.strokeStyle = `rgba(127,232,216,${glow})`;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#7fe8d8';
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(1040, 428);
+    ctx.lineTo(1072, 458); ctx.lineTo(1060, 478); ctx.lineTo(1096, 502);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  } else {
+    drawReeds(ctx, palette, t, 'front');
+  }
+  ctx.restore();
 }
 
 function drawFalls(ctx, palette, t, layer) {

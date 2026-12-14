@@ -28,11 +28,15 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
       ctx.bezierCurveTo(-L * 0.38, H * 0.2, -L * 0.1, H * 0.58, L * 0.22, H * 0.5);
       ctx.bezierCurveTo(L * 0.42, H * 0.4, L * 0.5, H * 0.16, L * 0.46, 0);
     } else {
-      const nose = species.body === 'torpedo' ? L * 0.52 : L * 0.48;
-      ctx.moveTo(nose, H * 0.02);
-      ctx.bezierCurveTo(L * 0.28, -H * 0.58, -L * 0.1, -H * 0.56, -L * 0.36, -H * 0.14 + wig * 0.5);
-      ctx.bezierCurveTo(-L * 0.4, H * 0.18, -L * 0.05, H * 0.56, L * 0.26, H * 0.48);
-      ctx.bezierCurveTo(L * 0.44, H * 0.4, nose, H * 0.2, nose, H * 0.02);
+      // Anatomical profile: pointed snout, deep shoulder behind the gill,
+      // a belly that tucks up to a narrow caudal peduncle — not an oval.
+      const nose = species.body === 'torpedo' ? L * 0.53 : L * 0.49;
+      ctx.moveTo(nose, H * 0.04);
+      ctx.bezierCurveTo(L * 0.42, -H * 0.34, L * 0.24, -H * 0.58, L * 0.02, -H * 0.57);
+      ctx.bezierCurveTo(-L * 0.18, -H * 0.55, -L * 0.34, -H * 0.3, -L * 0.4, -H * 0.1 + wig * 0.5);
+      ctx.bezierCurveTo(-L * 0.42, H * 0.06 + wig * 0.5, -L * 0.34, H * 0.24, -L * 0.2, H * 0.4);
+      ctx.bezierCurveTo(L * 0.02, H * 0.58, L * 0.3, H * 0.52, L * 0.42, H * 0.3);
+      ctx.bezierCurveTo(L * 0.49, H * 0.2, nose, H * 0.12, nose, H * 0.04);
     }
     ctx.closePath();
   };
@@ -52,9 +56,15 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.bezierCurveTo(-L * 0.48, H * 0.36, tailX - L * 0.04, H * 0.14, tailX, tailY);
   } else if (species.tail === 'fork') {
     ctx.moveTo(tailX, tailY);
-    ctx.lineTo(-L * 0.56, -tailH + wig);
-    ctx.lineTo(-L * 0.49, tailY);
-    ctx.lineTo(-L * 0.56, tailH + wig);
+    ctx.quadraticCurveTo(-L * 0.5, -tailH * 0.55 + wig, -L * 0.57, -tailH * 1.08 + wig);
+    ctx.quadraticCurveTo(-L * 0.5, -tailH * 0.2 + wig, -L * 0.48, tailY);
+    ctx.quadraticCurveTo(-L * 0.5, tailH * 0.2 + wig, -L * 0.57, tailH * 1.08 + wig);
+    ctx.quadraticCurveTo(-L * 0.5, tailH * 0.55 + wig, tailX, tailY + H * 0.06);
+    ctx.closePath();
+  } else if (species.tail === 'fan') {
+    ctx.moveTo(tailX, tailY);
+    ctx.bezierCurveTo(-L * 0.52, -tailH * 0.7 + wig, -L * 0.6, -tailH * 0.35 + wig, -L * 0.6, tailY + wig * 0.4);
+    ctx.bezierCurveTo(-L * 0.6, tailH * 0.4 + wig, -L * 0.52, tailH * 0.75 + wig, tailX, tailY + H * 0.08);
     ctx.closePath();
   } else {
     ctx.moveTo(tailX, tailY);
@@ -83,6 +93,21 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     }
   }
   ctx.fill();
+
+  // Anal fin under the rear belly and a small pelvic fin: the fins a
+  // real fish steers with, mirrored against the dorsal.
+  if (species.body !== 'eel' && species.body !== 'disc') {
+    ctx.beginPath();
+    ctx.moveTo(-L * 0.08, H * 0.42);
+    ctx.bezierCurveTo(-L * 0.16, H * 0.68, -L * 0.28, H * 0.66, -L * 0.34, H * 0.34 + wig * 0.4);
+    ctx.bezierCurveTo(-L * 0.24, H * 0.44, -L * 0.16, H * 0.44, -L * 0.08, H * 0.42);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(L * 0.14, H * 0.44);
+    ctx.bezierCurveTo(L * 0.08, H * 0.66, L * 0.0, H * 0.68, -L * 0.04, H * 0.5);
+    ctx.bezierCurveTo(L * 0.02, H * 0.44, L * 0.08, H * 0.42, L * 0.14, H * 0.44);
+    ctx.fill();
+  }
 
   // Body with a back-to-belly gradient.
   bodyPath();
@@ -229,10 +254,21 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.save();
     bodyPath();
     ctx.clip();
-    ctx.strokeStyle = 'rgba(20,30,40,0.35)';
-    ctx.lineWidth = Math.max(1.2, L * 0.012);
+    ctx.strokeStyle = 'rgba(20,30,40,0.42)';
+    ctx.lineWidth = Math.max(1.2, L * 0.013);
     ctx.beginPath();
-    ctx.arc(L * 0.26, 0, H * 0.4, -1.05, 1.05);
+    ctx.arc(L * 0.24, 0, H * 0.42, -1.05, 1.05);
+    ctx.stroke();
+    // Gill plate shading and a jaw line, so the head reads as a head.
+    ctx.fillStyle = 'rgba(255,255,255,0.13)';
+    ctx.beginPath();
+    ctx.ellipse(L * 0.3, -H * 0.08, L * 0.09, H * 0.3, 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20,30,40,0.4)';
+    ctx.lineWidth = Math.max(1, L * 0.009);
+    ctx.beginPath();
+    ctx.moveTo(L * 0.47, H * 0.14);
+    ctx.quadraticCurveTo(L * 0.38, H * 0.24, L * 0.3, H * 0.2);
     ctx.stroke();
     ctx.restore();
 
@@ -248,8 +284,8 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.lineWidth = Math.max(1.4, L * 0.014);
     ctx.beginPath();
     if (opts.mouthOpen) {
-      ctx.ellipse(L * 0.47, H * 0.08, L * 0.026, H * 0.075, 0, 0, Math.PI * 2);
-      ctx.fillStyle = '#5c2c2c';
+      ctx.ellipse(L * 0.485, H * 0.07, L * 0.017, H * 0.055, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#4a2226';
       ctx.fill();
     } else {
       ctx.arc(L * 0.44, H * 0.1, L * 0.05, 0.4, 2.2);

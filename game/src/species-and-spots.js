@@ -1,7 +1,10 @@
 // species-and-spots.js — the lake's inhabitants, fishing spots, baits and shop gear.
 // Every species is original: its own name, body shape, colours and pattern, drawn
 // procedurally by fish-painting.js from the numbers below. Where and when a fish
-// bites is decided here, so spot, hour and bait all change what you catch.
+// bites is decided here, so spot, hour, bait and sonar stratum all change the catch:
+// 48 species, 8 waters, 8 baits, a 24-contract board, five legendary bosses.
+
+import { strataWeight } from './sonar-depth.js';
 
 // hours: [from, to] in 24h lake time when the species feeds (wraps past midnight
 // when from > to). spots/bait: affinity weights. fight: how hard it surges.
@@ -133,7 +136,7 @@ export const SPECIES = [
     spots: { reeds: 1, channel: 4, lilies: 1, falls: 6, inlet: 1 }, hours: [5.5, 12], bait: { worm: 2, spoon: 3, glow: 1, fly: 6, roe: 3 },
     blurb: 'Comes down with the mist and leaves with the wind.' },
   { id: 'aurora-trout', name: 'Aurora Trout', latin: 'Salmo aurora', legendary: true,
-    body: 'torpedo', depth: 0.40, tail: 'fork', pattern: 'speckle',
+    body: 'torpedo', depth: 0.35, tail: 'fork', pattern: 'speckle',
     back: '#1d4a5e', flank: '#2a9c8a', belly: '#f6d8e8', fin: '#17685c', accent: '#ffd76a',
     minKg: 1.2, maxKg: 4.6, coinsPerKg: 150, fight: 1.35, stamina: 1.45,
     spots: { reeds: 0.4, channel: 2, lilies: 0.6, falls: 5, inlet: 0.8 }, hours: [5.5, 8.5], bait: { worm: 1, spoon: 3, glow: 1, fly: 7, roe: 2 },
@@ -150,6 +153,150 @@ export const SPECIES = [
     minKg: 1.0, maxKg: 4.2, coinsPerKg: 170, fight: 1.15, stamina: 1.35,
     spots: { reeds: 0.5, channel: 1.5, lilies: 5, falls: 0.8, inlet: 1 }, hours: [20, 2], bait: { worm: 1, spoon: 1, glow: 7, fly: 1, roe: 3 },
     blurb: 'LEGENDARY — a fallen constellation, feeding by lantern.' },
+  { id: 'amber-roach', name: 'Amber Roach', latin: 'Rutilus electrum', layer: 'surface',
+    body: 'deep', depth: 0.46, tail: 'fork', pattern: 'scales',
+    back: '#8a5a1e', flank: '#e8a83a', belly: '#fbe8bc', fin: '#c47f2a', accent: '#6e4510',
+    minKg: 0.2, maxKg: 1.3, coinsPerKg: 36, fight: 0.5, stamina: 0.65,
+    spots: { reeds: 4, narrows: 5, orchard: 3 }, hours: [6, 19], bait: { worm: 4, cricket: 6, fly: 3 },
+    blurb: 'Sun through resin; it sips insects off the surface film.' },
+  { id: 'quill-perch', name: 'Quill Perch', latin: 'Perca calamus', layer: 'mid',
+    body: 'deep', depth: 0.54, tail: 'fan', pattern: 'bars',
+    back: '#4a3a5e', flank: '#9a7ab8', belly: '#e8dcf2', fin: '#6e548c', accent: '#2e2242',
+    minKg: 0.3, maxKg: 1.8, coinsPerKg: 44, fight: 0.7, stamina: 0.85,
+    spots: { narrows: 6, reeds: 3, channel: 2 }, hours: [7, 20], bait: { cricket: 6, spoon: 3, worm: 3 },
+    blurb: 'Its dorsal spines write white lines on the narrows water.' },
+  { id: 'sable-pike', name: 'Sable Pike', latin: 'Esox umbra', layer: 'mid',
+    body: 'torpedo', depth: 0.32, tail: 'fork', pattern: 'mottle',
+    back: '#1c2430', flank: '#3c4c5e', belly: '#a8b8c4', fin: '#2c3a4a', accent: '#0e141c',
+    minKg: 1.1, maxKg: 6.4, coinsPerKg: 64, fight: 1.35, stamina: 1.4,
+    spots: { narrows: 6, channel: 3, reeds: 2 }, hours: [6, 12], bait: { pearl: 6, spoon: 5, leech: 2 },
+    blurb: 'A black spear between the pine trunks of the narrows.' },
+  { id: 'orchard-carp', name: 'Orchard Carp', latin: 'Cyprinus pomarium', layer: 'mid',
+    body: 'deep', depth: 0.52, tail: 'veil', pattern: 'patch',
+    back: '#5e6e2e', flank: '#a8b85e', belly: '#f2ecc8', fin: '#7d8c42', accent: '#e8e0b0',
+    minKg: 0.9, maxKg: 4.8, coinsPerKg: 40, fight: 0.85, stamina: 1.55,
+    spots: { orchard: 6, lilies: 3, reeds: 2 }, hours: [6, 21], bait: { worm: 5, cricket: 5, roe: 3 },
+    blurb: 'Grown fat on windfall apples from the drowned trees.' },
+  { id: 'cider-bream', name: 'Cider Bream', latin: 'Abramis sidra', layer: 'surface',
+    body: 'disc', depth: 0.64, tail: 'fan', pattern: 'scales',
+    back: '#7d6e2a', flank: '#d8b84e', belly: '#faf0cc', fin: '#b89a38', accent: '#54480f',
+    minKg: 0.4, maxKg: 2.2, coinsPerKg: 38, fight: 0.6, stamina: 0.95,
+    spots: { orchard: 5, reeds: 3, lilies: 3 }, hours: [8, 19], bait: { worm: 5, cricket: 4, fly: 2 },
+    blurb: 'Golden and slow, drunk on late light and fallen fruit.' },
+  { id: 'root-tench', name: 'Root Tench', latin: 'Tinca radix', layer: 'deep',
+    body: 'disc', depth: 0.60, tail: 'round', pattern: 'mottle',
+    back: '#2c2c1e', flank: '#5e5c3a', belly: '#d8d4ae', fin: '#42402a', accent: '#181810',
+    minKg: 0.7, maxKg: 3.8, coinsPerKg: 54, fight: 0.95, stamina: 1.5,
+    spots: { orchard: 6, lilies: 3, inlet: 3 }, hours: [15, 23], bait: { leech: 6, worm: 5, roe: 4 },
+    blurb: 'It bulldozes the orchard roots and never shows its back.' },
+  { id: 'obsidian-eel', name: 'Obsidian Eel', latin: 'Anguilla obsidiana', layer: 'deep',
+    body: 'eel', depth: 0.19, tail: 'veil', pattern: 'glowdots',
+    back: '#0e0e18', flank: '#24243c', belly: '#6e6e94', fin: '#181830', accent: '#8ae8d8',
+    minKg: 0.5, maxKg: 2.6, coinsPerKg: 88, fight: 1.2, stamina: 1.25,
+    spots: { shelf: 6, channel: 4, narrows: 1 }, hours: [20, 3], bait: { leech: 6, glow: 6, worm: 1 },
+    blurb: 'Black glass with a row of teal windows, over the shelf.' },
+  { id: 'glasswing-trout', name: 'Glasswing Trout', latin: 'Salmo vitreus', layer: 'mid',
+    body: 'torpedo', depth: 0.37, tail: 'fork', pattern: 'speckle',
+    back: '#4a7d94', flank: '#b8dce8', belly: '#ffffff', fin: '#8ac4d8', accent: '#d94f7a',
+    minKg: 0.5, maxKg: 3.0, coinsPerKg: 76, fight: 1.05, stamina: 1.1,
+    spots: { shelf: 5, falls: 5, channel: 2 }, hours: [5.5, 12], bait: { pearl: 6, fly: 5, spoon: 3 },
+    blurb: 'Fins like wet glass; a pink thread runs its whole flank.' },
+  { id: 'basalt-catfish', name: 'Basalt Catfish', latin: 'Silurus basaltus', layer: 'deep', whiskers: true,
+    body: 'deep', depth: 0.46, tail: 'fan', pattern: 'mottle',
+    back: '#22262e', flank: '#4c545e', belly: '#c4ccd2', fin: '#363e48', accent: '#10141a',
+    minKg: 1.4, maxKg: 7.2, coinsPerKg: 82, fight: 1.25, stamina: 1.85,
+    spots: { shelf: 6, channel: 3, orchard: 2 }, hours: [18, 2], bait: { leech: 7, roe: 5, glow: 3 },
+    blurb: 'A boulder that learned to swim, whiskers tasting the dark.' },
+  { id: 'comet-minnow', name: 'Comet Minnow', latin: 'Phoxinus cometa', layer: 'surface',
+    body: 'slim', depth: 0.29, tail: 'veil', pattern: 'stripe',
+    back: '#c45e2a', flank: '#f2a84e', belly: '#fff0d8', fin: '#e87a3a', accent: '#8a3410',
+    minKg: 0.05, maxKg: 0.4, coinsPerKg: 34, fight: 0.4, stamina: 0.45,
+    spots: { reeds: 5, lilies: 4, narrows: 3 }, hours: [6, 20], bait: { cricket: 6, fly: 5, worm: 3 },
+    blurb: 'A spark with a tail, schooling where the light lands.' },
+  { id: 'indigo-perch', name: 'Indigo Perch', latin: 'Perca indicum', layer: 'mid',
+    body: 'deep', depth: 0.55, tail: 'fan', pattern: 'bars',
+    back: '#1e2c6e', flank: '#3a5ec4', belly: '#d8e2fa', fin: '#2a4496', accent: '#101c4a',
+    minKg: 0.3, maxKg: 1.9, coinsPerKg: 56, fight: 0.75, stamina: 0.9,
+    spots: { channel: 4, narrows: 5, shelf: 2 }, hours: [8, 20], bait: { pearl: 5, spoon: 4, cricket: 3 },
+    blurb: 'Dyed the colour of deep water and proud of it.' },
+  { id: 'saffron-chub', name: 'Saffron Chub', latin: 'Squalius crocus', layer: 'surface',
+    body: 'deep', depth: 0.47, tail: 'fork', pattern: 'scales',
+    back: '#a86e10', flank: '#f2c44e', belly: '#fdf3d0', fin: '#d89a2a', accent: '#6e4808',
+    minKg: 0.4, maxKg: 2.0, coinsPerKg: 42, fight: 0.7, stamina: 0.9,
+    spots: { inlet: 5, orchard: 4, reeds: 3 }, hours: [7, 19], bait: { cricket: 6, worm: 4, roe: 3 },
+    blurb: 'It rises in the warm inlet like a dropped marigold.' },
+  { id: 'thistle-sunfish', name: 'Thistle Sunfish', latin: 'Lepomis carduus', layer: 'surface',
+    body: 'disc', depth: 0.76, tail: 'round', pattern: 'spots',
+    back: '#5e3a7d', flank: '#b87ad8', belly: '#f6e8fa', fin: '#8c5eb8', accent: '#3a2254',
+    minKg: 0.15, maxKg: 1.0, coinsPerKg: 46, fight: 0.55, stamina: 0.6,
+    spots: { lilies: 6, orchard: 4, reeds: 2 }, hours: [7, 18], bait: { worm: 5, cricket: 5, fly: 2 },
+    blurb: 'Purple as a thistle head, spines and all, under the pads.' },
+  { id: 'ironjaw-bass', name: 'Ironjaw Bass', latin: 'Micropterus ferrum', layer: 'mid',
+    body: 'torpedo', depth: 0.45, tail: 'fan', pattern: 'stripe',
+    back: '#363c44', flank: '#7d8c94', belly: '#eef2f2', fin: '#545e66', accent: '#c45e2a',
+    minKg: 0.8, maxKg: 4.4, coinsPerKg: 72, fight: 1.4, stamina: 1.3,
+    spots: { shelf: 5, channel: 4, narrows: 3 }, hours: [9, 20], bait: { pearl: 6, spoon: 6, leech: 2 },
+    blurb: 'It hits a pearl minnow like a dropped anchor.' },
+  { id: 'hollow-eel', name: 'Hollow Eel', latin: 'Anguilla cava', layer: 'deep',
+    body: 'eel', depth: 0.18, tail: 'veil', pattern: 'mottle',
+    back: '#2c2418', flank: '#5c4c34', belly: '#c9b896', fin: '#423624', accent: '#181008',
+    minKg: 0.4, maxKg: 2.0, coinsPerKg: 78, fight: 1.05, stamina: 1.15,
+    spots: { orchard: 5, reeds: 3, inlet: 3 }, hours: [19, 3], bait: { leech: 6, glow: 4, worm: 3 },
+    blurb: 'It lives inside a drowned trunk and comes out hungry.' },
+  { id: 'pearl-darter', name: 'Pearl Darter', latin: 'Etheostoma margarita', layer: 'surface',
+    body: 'slim', depth: 0.27, tail: 'fork', pattern: 'speckle',
+    back: '#8c94a8', flank: '#eef0f6', belly: '#ffffff', fin: '#c4ccdc', accent: '#e87ab1',
+    minKg: 0.08, maxKg: 0.7, coinsPerKg: 58, fight: 0.7, stamina: 0.55,
+    spots: { falls: 6, shelf: 4, narrows: 3 }, hours: [5.5, 16], bait: { pearl: 6, fly: 6, cricket: 3 },
+    blurb: 'A bead of light that darts, stops, and darts again.' },
+  { id: 'garnet-roach', name: 'Garnet Roach', latin: 'Rutilus granatus', layer: 'mid',
+    body: 'deep', depth: 0.45, tail: 'fork', pattern: 'scales',
+    back: '#6e1e2c', flank: '#c44a5e', belly: '#fae0e2', fin: '#96384a', accent: '#42101c',
+    minKg: 0.3, maxKg: 1.6, coinsPerKg: 52, fight: 0.65, stamina: 0.85,
+    spots: { narrows: 5, inlet: 4, reeds: 3 }, hours: [6, 20], bait: { roe: 5, cricket: 5, worm: 4 },
+    blurb: 'Red as a cut stone when the narrows light catches it.' },
+  { id: 'bluebell-carp', name: 'Bluebell Carp', latin: 'Cyprinus campanula', layer: 'mid',
+    body: 'deep', depth: 0.53, tail: 'veil', pattern: 'patch',
+    back: '#3a4a8c', flank: '#7d94d8', belly: '#eef2fc', fin: '#5c72b8', accent: '#eef2fc',
+    minKg: 0.7, maxKg: 3.6, coinsPerKg: 68, fight: 0.8, stamina: 1.2,
+    spots: { lilies: 5, orchard: 4, channel: 2 }, hours: [17, 23], bait: { worm: 4, glow: 5, cricket: 3 },
+    blurb: 'It feeds at dusk under the pads, blue as evening flowers.' },
+  { id: 'crag-trout', name: 'Crag Trout', latin: 'Salmo rupis', layer: 'mid',
+    body: 'torpedo', depth: 0.38, tail: 'fork', pattern: 'speckle',
+    back: '#4c4238', flank: '#9c8a72', belly: '#f2ead8', fin: '#6e5e4c', accent: '#d94f38',
+    minKg: 0.5, maxKg: 2.8, coinsPerKg: 62, fight: 1.0, stamina: 1.05,
+    spots: { falls: 5, narrows: 5, shelf: 2 }, hours: [5.5, 13], bait: { fly: 6, pearl: 5, cricket: 4 },
+    blurb: 'Speckled like the cliff it hunts beneath, red-spotted.' },
+  { id: 'nightjar-catfish', name: 'Nightjar Catfish', latin: 'Silurus noctua', layer: 'deep', whiskers: true,
+    body: 'deep', depth: 0.44, tail: 'fan', pattern: 'mottle',
+    back: '#2c2c44', flank: '#5c5c7d', belly: '#d4d4e8', fin: '#42425e', accent: '#161624',
+    minKg: 1.2, maxKg: 6.6, coinsPerKg: 84, fight: 1.15, stamina: 1.75,
+    spots: { channel: 5, orchard: 4, shelf: 3 }, hours: [19, 3], bait: { leech: 7, glow: 5, roe: 4 },
+    blurb: 'It calls no one; the lantern finds its whiskers first.' },
+  { id: 'opal-koi', name: 'Opal Koi', latin: 'Cyprinus opalus', layer: 'mid',
+    body: 'deep', depth: 0.52, tail: 'veil', pattern: 'patch',
+    back: '#7d94a8', flank: '#dceaf2', belly: '#ffffff', fin: '#a8c4d8', accent: '#f2b8d8',
+    minKg: 0.8, maxKg: 3.4, coinsPerKg: 120, fight: 0.9, stamina: 1.2,
+    spots: { lilies: 5, shelf: 3, orchard: 2 }, hours: [5.5, 9], bait: { glow: 5, pearl: 5, worm: 3 },
+    blurb: 'White fire under the pads at first light, or not at all.' },
+  { id: 'thornback-pike', name: 'Thornback Pike', latin: 'Esox spina', layer: 'mid',
+    body: 'torpedo', depth: 0.33, tail: 'fork', pattern: 'bars',
+    back: '#3c4a2c', flank: '#7d9455', belly: '#eef2cc', fin: '#5c703e', accent: '#22301a',
+    minKg: 1.0, maxKg: 5.8, coinsPerKg: 66, fight: 1.3, stamina: 1.35,
+    spots: { narrows: 5, reeds: 4, orchard: 2 }, hours: [6, 14], bait: { spoon: 6, pearl: 5, cricket: 2 },
+    blurb: 'Barred like a fence of thorns; it owns the narrows mouth.' },
+  { id: 'orchard-warden', name: 'Orchard Warden', latin: 'Cyprinus custos', legendary: true, layer: 'surface',
+    body: 'deep', depth: 0.54, tail: 'veil', pattern: 'patch',
+    back: '#8c5e1e', flank: '#e8c44e', belly: '#fdf6d8', fin: '#c49a2a', accent: '#7d2c3a',
+    minKg: 1.6, maxKg: 5.2, coinsPerKg: 160, fight: 1.25, stamina: 1.6,
+    spots: { orchard: 6, lilies: 1, reeds: 0.5 }, hours: [5.5, 8.5], bait: { cricket: 7, worm: 3, fly: 3 },
+    blurb: 'LEGENDARY — first light, clear sky, a cricket over the drowned trees.' },
+  { id: 'glass-leviathan', name: 'Glass Leviathan', latin: 'Anguilla vitrea', legendary: true, layer: 'deep',
+    body: 'eel', depth: 0.22, tail: 'veil', pattern: 'glowdots',
+    back: '#16303c', flank: '#2c6478', belly: '#b8e2ea', fin: '#1e4a5c', accent: '#aef2e2',
+    minKg: 2.4, maxKg: 8.8, coinsPerKg: 180, fight: 1.5, stamina: 1.9,
+    spots: { shelf: 6, channel: 2, narrows: 0.5 }, hours: [20, 2], bait: { glow: 7, leech: 4, pearl: 2 },
+    blurb: 'LEGENDARY — clear night over the obsidian shelf, deep stratum, glow grub.' },
 ];
 
 export const SPOTS = [
@@ -168,19 +315,34 @@ export const SPOTS = [
   { id: 'inlet', key: '5', name: 'Ember Inlet', depthLabel: 'warm · 5 m',
     note: 'A warm spring feeds the reeds; heavy fish winter here.',
     sweetMin: 0.30, sweetMax: 0.70 },
+  { id: 'narrows', key: '6', name: 'Pine Narrows', depthLabel: 'shaded · 7 m',
+    note: 'Drowned pines squeeze the lake; pike wait between the trunks.',
+    sweetMin: 0.40, sweetMax: 0.80 },
+  { id: 'orchard', key: '7', name: 'Drowned Orchard', depthLabel: 'rooted · 4 m',
+    note: 'Apple trees under glass water. Carp patrol the crowns.',
+    sweetMin: 0.30, sweetMax: 0.72 },
+  { id: 'shelf', key: '8', name: 'Obsidian Shelf', depthLabel: 'abyss · 14 m',
+    note: 'Black rock drops into cold dark. Set the sonar DEEP.',
+    sweetMin: 0.60, sweetMax: 0.98 },
 ];
 
 export const BAITS = [
-  { id: 'worm', name: 'Worm', note: 'Honest bait. Everything nibbles.',
+  { id: 'worm', name: 'Worm', note: 'Honest bait; everything nibbles.',
     biteSpeed: 1.0, price: 0 },
-  { id: 'spoon', name: 'Spoon Lure', note: 'Flashes like a minnow. Predators strike.',
+  { id: 'spoon', name: 'Spoon Lure', note: 'Flashes; predators strike.',
     biteSpeed: 1.45, price: 90 },
   { id: 'glow', name: 'Glow Grub', note: 'Shines in dark water.',
     biteSpeed: 1.25, price: 140 },
-  { id: 'fly', name: 'Dawn Fly', note: 'Feather-light. Falls fish rise.',
+  { id: 'fly', name: 'Dawn Fly', note: 'Feather-light; falls fish rise.',
     biteSpeed: 1.35, price: 180 },
-  { id: 'roe', name: 'Ember Roe', note: 'Rich and warm. Old fish bite.',
+  { id: 'roe', name: 'Ember Roe', note: 'Rich and warm; old fish bite.',
     biteSpeed: 1.15, price: 240 },
+  { id: 'cricket', name: 'Pine Cricket', note: 'Kicks on the surface film.',
+    biteSpeed: 1.4, price: 200 },
+  { id: 'leech', name: 'Velvet Leech', note: 'Sinks deep; catfish country.',
+    biteSpeed: 1.2, price: 280 },
+  { id: 'pearl', name: 'Pearl Minnow', note: 'Iridescent; shelf hunters chase.',
+    biteSpeed: 1.55, price: 340 },
 ];
 
 // Weather turns through the day and changes what feeds: rain wakes the
@@ -192,15 +354,35 @@ export const WEATHERS = [
   { id: 'wind', name: 'Wind', icon: '≫', note: 'A chop on the surface hides your line.', bite: 1.2, rare: 1.1 },
 ];
 
-// Three contracts a day, paid at the day summary. Types are tracked in
-// main.js: catches, coins, perfect hooks, total kg, a named spot, species.
+// The contract board: 24 contracts, three dealt each dawn, paid at the day
+// summary. Types are tracked in main.js — volume, coins, perfect hooks,
+// weight, variety, a named spot, a sonar stratum, quality, combo, rare and
+// boss fish, and dawn/night work.
 export const CONTRACT_POOL = [
-  { type: 'catches', label: (n) => `Land ${n} fish`, targets: [8, 10, 12], reward: 120 },
-  { type: 'coins', label: (n) => `Earn ${n} coins`, targets: [500, 650, 800], reward: 150 },
-  { type: 'perfect', label: (n) => `${n} PERFECT hooks`, targets: [2, 3, 4], reward: 140 },
-  { type: 'kg', label: (n) => `Land ${n} kg total`, targets: [10, 14, 18], reward: 150 },
-  { type: 'species', label: (n) => `Catch ${n} species today`, targets: [4, 5, 6], reward: 160 },
-  { type: 'spot', label: (n, spot) => `Land ${n} at ${spot}`, targets: [3, 4, 5], reward: 130 },
+  { type: 'catches', label: () => 'Land 8 fish', target: 8, reward: 120 },
+  { type: 'catches', label: () => 'Land 12 fish', target: 12, reward: 170 },
+  { type: 'catches', label: () => 'Land 16 fish', target: 16, reward: 240 },
+  { type: 'coins', label: () => 'Earn 500 coins', target: 500, reward: 150 },
+  { type: 'coins', label: () => 'Earn 800 coins', target: 800, reward: 150 },
+  { type: 'coins', label: () => 'Earn 1200 coins', target: 1200, reward: 300 },
+  { type: 'perfect', label: () => '2 PERFECT hooks', target: 2, reward: 110 },
+  { type: 'perfect', label: () => '3 PERFECT hooks', target: 3, reward: 140 },
+  { type: 'perfect', label: () => '6 PERFECT hooks', target: 6, reward: 260 },
+  { type: 'kg', label: () => 'Land 10 kg total', target: 10, reward: 150 },
+  { type: 'kg', label: () => 'Land 18 kg total', target: 18, reward: 230 },
+  { type: 'kg', label: () => 'Land 24 kg total', target: 24, reward: 300 },
+  { type: 'species', label: () => 'Catch 4 species today', target: 4, reward: 130 },
+  { type: 'species', label: () => 'Catch 6 species today', target: 6, reward: 210 },
+  { type: 'spot', label: (spot) => `Land 3 at ${spot}`, target: 3, reward: 130 },
+  { type: 'spot', label: (spot) => `Land 5 at ${spot}`, target: 5, reward: 200 },
+  { type: 'layer', layerId: 'deep', label: () => 'Land 3 from the DEEP stratum', target: 3, reward: 160 },
+  { type: 'layer', layerId: 'surface', label: () => 'Land 3 from the SURFACE stratum', target: 3, reward: 140 },
+  { type: 'quality', label: () => 'Land 2 GOLD-or-better fish', target: 2, reward: 180 },
+  { type: 'combo', label: () => 'Reach a ×3 PERFECT combo', target: 3, reward: 170 },
+  { type: 'rare', label: () => 'Land 2 RARE-or-better fish', target: 2, reward: 200 },
+  { type: 'boss', label: () => 'Land a legendary boss', target: 1, reward: 260 },
+  { type: 'dawn', label: () => 'Land 2 fish before 08:00', target: 2, reward: 150 },
+  { type: 'night', label: () => 'Land 2 fish after 20:00', target: 2, reward: 170 },
 ];
 
 export function rarityOf(species) {
@@ -250,10 +432,12 @@ function hourInWindow(hour, [from, to]) {
   return hour >= from || hour <= to;
 }
 
-// How strongly a species wants this cast: spot, hour, bait and cast depth all
-// matter. Landing in the spot's sweet depth band is worth a real bonus.
-export function biteWeight(species, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear') {
-  let w = (species.spots[spotId] ?? 0.2) * (species.bait[baitId] ?? 1);
+// How strongly a species wants this cast: spot, hour, bait, cast depth and
+// the sonar stratum the bait fishes in all matter. Landing in the spot's
+// sweet depth band is worth a real bonus; fishing a species' home stratum
+// is worth more, and the far stratum almost silences it.
+export function biteWeight(species, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear', strataId = 'mid') {
+  let w = (species.spots[spotId] ?? 0.2) * (species.bait[baitId] ?? 1) * strataWeight(species, strataId);
   w *= hourInWindow(hour, species.hours) ? 1 : 0.04;
   const spot = SPOTS.find((s) => s.id === spotId);
   if (castDepth >= spot.sweetMin && castDepth <= spot.sweetMax) w *= 1.8;
@@ -266,8 +450,8 @@ export function biteWeight(species, spotId, hour, baitId, castDepth, lanternLeve
   return w;
 }
 
-export function pickSpecies(rng, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear') {
-  const weights = SPECIES.map((s) => biteWeight(s, spotId, hour, baitId, castDepth, lanternLevel, weatherId));
+export function pickSpecies(rng, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear', strataId = 'mid') {
+  const weights = SPECIES.map((s) => biteWeight(s, spotId, hour, baitId, castDepth, lanternLevel, weatherId, strataId));
   const total = weights.reduce((a, b) => a + b, 0);
   let roll = rng() * total;
   for (let i = 0; i < SPECIES.length; i++) {

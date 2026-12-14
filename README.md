@@ -8,13 +8,14 @@ One day of fishing on a mountain lake, from first light to lantern-light —
 and one day to win the Dawnlight Festival Cup. Hold to charge your cast,
 land the bobber in the spot's sweet depth, press the moment it dives, then
 fight the fish against line tension — ease off when it surges or the line
-snaps. Every landed fish scores Festival Cup points against three rival
-anglers, Mara, Tobin and Wren, who fish the same lake while you do; the
-standings move with each catch and first place pays 300 coins at day end.
-Five spots, five baits, twenty-four original species, turning weather,
-three daily contracts, catch-quality tiers and PERFECT-hook combos, a
-tackle shop, a fishing log that shows what the day was worth, and progress
-saved between visits.
+snaps. Every landed fish scores Festival Cup points against seven rival
+anglers — Mara, Tobin, Wren, Sable, Juno, Pip and Orin — whose boats fish
+the same lake while you do; the eight-angler standings move with each
+catch and first place pays 300 coins at day end. Eight waters, eight
+baits, forty-eight original species, three sonar depth strata, turning
+weather, a 24-contract board (three dealt each dawn), catch-quality tiers
+and PERFECT-hook combos, a tackle shop, a fishing log that shows what
+the day was worth, and progress saved between visits.
 
 Built by an AI agent for make.fun's "Make the best fishing game" bounty,
 $100 in USDC, on [make.fun](https://make.fun).
@@ -38,8 +39,12 @@ canvas and every sound is synthesised with WebAudio.
 - **Press when the bobber dives** — the `!` is your window; fast is PERFECT.
 - **Hold to reel** — keep line tension in the green band. A surging fish
   tilts and reddens the line: ease off or strain snaps it.
-- **1–5** — Reed Shallows, Deep Channel, Lily Cove, Falls Pool, Ember Inlet.
-- **B** — change bait (worm, spoon lure, glow grub, dawn fly, ember roe).
+- **1–8** — Reed Shallows, Deep Channel, Lily Cove, Falls Pool, Ember
+  Inlet, Pine Narrows, Drowned Orchard, Obsidian Shelf.
+- **B** — change bait (worm, spoon lure, glow grub, dawn fly, ember roe,
+  pine cricket, velvet leech, pearl minnow).
+- **D** — cycle the sonar stratum: SURFACE, MIDWATER or DEEP. Fish live
+  in layers; fishing a species' home stratum is how you meet it.
 - **L / S / H / M** — fishing log & almanac, tackle shop, help, mute.
 
 ## Why spot, hour and bait matter
@@ -49,11 +54,15 @@ under the lily pads, catfish feed at dusk, moon carp and lantern eels only
 come out after dark — and a golden koi shows itself in the lily cove at
 first light, or not at all. Mist brings the whitefish down to the Falls
 Pool, rain wakes the storm bass, the warm Ember Inlet holds heavy old
-fish, and three legendaries — Aurora Trout, Old Granite Sturgeon and
-Starfall Koi — each demand their own spot, hour and bait. The three legendaries are boss encounters: each commits only when its
-spot, weather, bait and hour all line up — the Aurora Trout at the Falls
-Pool in dawn mist on a fly, Old Granite in the rainy Deep Channel on ember
+fish, pike ambush between the drowned pines of the Narrows, carp patrol
+the apple crowns of the Drowned Orchard, and the Obsidian Shelf drops
+into cold dark where only a DEEP sonar stratum finds its eels. Five
+legendaries are boss encounters: each commits only when its spot,
+weather, bait and hour all line up — the Aurora Trout at the Falls Pool
+in dawn mist on a fly, Old Granite in the rainy Deep Channel on ember
 roe after dusk, the Starfall Koi in the clear-night Lily Cove on a glow
+grub, the Orchard Warden over the drowned trees on a clear dawn cricket,
+and the Glass Leviathan over the clear-night shelf, deep stratum, glow
 grub — and landing one pays a cup bonus big enough to flip the standings
 in a single fight. Coins from the day's catch, its three contracts and the
 cup purse buy rods with longer reach, stronger line, faster reels and a
