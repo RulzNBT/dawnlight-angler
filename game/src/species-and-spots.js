@@ -134,7 +134,7 @@ export const SPECIES = [
     blurb: 'Comes down with the mist and leaves with the wind.' },
   { id: 'aurora-trout', name: 'Aurora Trout', latin: 'Salmo aurora', legendary: true,
     body: 'torpedo', depth: 0.40, tail: 'fork', pattern: 'speckle',
-    back: '#1d4a5e', flank: '#2a9c8a', belly: '#f6d8e8', fin: '#e87ab1', accent: '#ffd76a',
+    back: '#1d4a5e', flank: '#2a9c8a', belly: '#f6d8e8', fin: '#17685c', accent: '#ffd76a',
     minKg: 1.2, maxKg: 4.6, coinsPerKg: 150, fight: 1.35, stamina: 1.45,
     spots: { reeds: 0.4, channel: 2, lilies: 0.6, falls: 5, inlet: 0.8 }, hours: [5.5, 8.5], bait: { worm: 1, spoon: 3, glow: 1, fly: 7, roe: 2 },
     blurb: 'LEGENDARY — dawn light, falls foam, and a fly cast true.' },

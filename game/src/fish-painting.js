@@ -236,9 +236,9 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.stroke();
     ctx.restore();
 
-    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2, L * 0.018);
+    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2, L * 0.0135);
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(eyeX, eyeY, eyeR * 1.25, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(eyeX, eyeY, eyeR * 1.12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#16202b';
     ctx.beginPath(); ctx.arc(eyeX + eyeR * 0.25, eyeY, eyeR * 0.72, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';

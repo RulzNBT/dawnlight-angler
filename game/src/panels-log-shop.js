@@ -140,7 +140,7 @@ export function drawHud(ctx, s) {
   ctx.beginPath();
   ctx.ellipse(arcCx, arcY, arcRx, arcRy, 0, Math.PI, Math.PI * 2);
   ctx.stroke();
-  const dayT = (s.hour - DAY_START_HOUR) / (DAY_END_HOUR - DAY_START_HOUR);
+  const dayT = s.hour >= 19.75 ? (s.hour - 19.75) / 3.2 : Math.max(0, Math.min(1, (s.hour - 5.5) / (20 - 5.5)));
   const ang = Math.PI + dayT * Math.PI;
   const sx = arcCx + Math.cos(ang) * arcRx;
   const sy = arcY + Math.sin(ang) * arcRy;
@@ -195,7 +195,7 @@ export function drawControlStrip(ctx, s) {
   ];
   const regions = [];
   ctx.save();
-  ctx.font = 'bold 16.5px Georgia, serif';
+  ctx.font = 'bold 18px Georgia, serif';
   let x = 18;
   const y = 672;
   for (const item of labels) {
@@ -339,7 +339,7 @@ export function drawTensionMeter(ctx, s) {
   ctx.textAlign = 'right';
   ctx.font = 'bold 18px Georgia, serif';
   ctx.fillStyle = s.holding ? '#ffd76a' : 'rgba(253,246,227,0.8)';
-  ctx.fillText(s.surging ? 'EASE OFF!' : s.holding ? 'REELING' : 'hold SPACE to reel', x + w, y - 20);
+  ctx.fillText(s.surging ? `stamina ${Math.round(s.staminaLeft*100)}%` : s.holding ? 'REELING' : 'hold SPACE to reel', x + w, y - 20);
 
   // Zones: slack grey, green working band, amber, red snap zone.
   const zones = [[0, 0.18, '#5d6b78'], [0.18, 0.62, '#58a05c'], [0.62, 0.82, '#e8a13a'], [0.82, 1, '#d94f38']];
@@ -435,7 +435,7 @@ export function drawCatchCard(ctx, c) {
 
 // The almanac: every species, silhouettes until caught, with the day's worth.
 export function drawLogPanel(ctx, s) {
-  const x = 150, y = 46, w = 980, h = 628;
+  const x = 196, y = 46, w = 980, h = 628;
   const found = Object.keys(s.almanac).length;
   panelBoard(ctx, x, y, w, h, `Fishing Log & Almanac — ${found} of ${SPECIES.length} species`,
     `Day ${s.day}: ${s.dayCatches} fish · ${s.dayKg.toFixed(1)} kg · earned ${s.dayCoins} coins · best ${s.bestLabel}${s.recordsLine ? ` · ${s.recordsLine}` : ''}`);
@@ -462,10 +462,10 @@ export function drawLogPanel(ctx, s) {
     ctx.fillStyle = INK;
     ctx.font = 'bold 16.5px Georgia, serif';
     ctx.fillText(rec ? species.name : '???', cx + 82, cy + 24);
-    ctx.font = 'bold 11.5px Georgia, serif';
+    ctx.font = 'bold 12.5px Georgia, serif';
     ctx.fillStyle = species.legendary ? '#5d5da8' : rare === 'RARE' ? '#b3543a' : '#8a7a5c';
     ctx.fillText(rare + (rec?.crown ? ' · ♛ CROWN caught' : ''), cx + 82, cy + 40);
-    ctx.font = '13.5px Georgia, serif';
+    ctx.font = '14.5px Georgia, serif';
     ctx.fillStyle = '#5d6b78';
     if (rec) {
       ctx.fillText(`×${rec.count} · best ${rec.bestKg.toFixed(2)} kg · ${rec.totalCoins}c`, cx + 82, cy + 57);

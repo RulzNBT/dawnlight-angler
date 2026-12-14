@@ -739,7 +739,7 @@ function stageShot(name) {
   //   Cup 1st 1138. Gear only ever goes up: line reaches MAX in the shop.
   state.day = 5;
   state.baitOwned = ['worm', 'spoon', 'glow', 'fly', 'roe'];
-  state.biggestEver = { name: 'Old Granite Sturgeon', kg: 9.40 };
+  state.biggestEver = { name: 'Dusk Catfish', kg: 4.60 };
   state.bestCombo = 5;
   const almanac20 = [
     ['glass-minnow', 9, 0.24, 64], ['ember-perch', 9, 1.12, 286],
