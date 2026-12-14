@@ -313,15 +313,18 @@ export function drawCastPowerMeter(ctx, power, spot) {
 // the snag marker with A/D or the arrow keys before the fish is dragged
 // past it. Returns clickable steer-button regions.
 export function drawTensionMeter(ctx, s) {
-  const x = 96, y = 536, w = 500, h = 30;
+  // Panel spans y-54 .. y+126: the stamina/strain row (baseline y+112,
+  // bars ending y+114) keeps 12px of padding above the bottom edge, and
+  // the panel bottom (656) clears the control strip at 676.
+  const x = 96, y = 530, w = 500, h = 30;
   const regions = [];
   ctx.save();
   ctx.fillStyle = 'rgba(12,26,40,0.88)';
-  roundRect(ctx, x - 18, y - 54, w + 36, 168, 16);
+  roundRect(ctx, x - 18, y - 54, w + 36, 180, 16);
   ctx.fill();
   ctx.strokeStyle = s.surging ? '#d94f38' : 'rgba(253,246,227,0.35)';
   ctx.lineWidth = s.surging ? 3.4 : 1.6;
-  roundRect(ctx, x - 18, y - 54, w + 36, 168, 16);
+  roundRect(ctx, x - 18, y - 54, w + 36, 180, 16);
   ctx.stroke();
 
   ctx.textAlign = 'left';
