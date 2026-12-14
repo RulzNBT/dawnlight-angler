@@ -1,7 +1,9 @@
 // cast-and-reel.js — the feel of fishing: where a cast lands, how long a fish
-// takes to find the bait, and the fight itself. Tension is the whole game:
-// hold to reel and it climbs, ease off and it falls, and a surging fish
-// punishes anyone who just keeps holding.
+// takes to find the bait, and the fight itself. Two decisions run the fight:
+// tension (hold to reel, ease off on the surge) and steering — the fish
+// pulls toward snags (rocks and drowned logs between it and the dock) and
+// the angler steers it clear with A/D or the arrow keys. Dragging the line
+// across a snag spikes strain; passing clean tires the fish faster.
 
 import { BAITS } from './species-and-spots.js';
 
@@ -46,12 +48,25 @@ export function createFight(species, kg, perfectHook, castDepth) {
     escaped: false,
     snapped: false,
     landed: false,
+    // Steering: lane -1 (left) .. 1 (right). Two snags sit between the
+    // fish and the dock; the fish drifts toward the next one's lane,
+    // hardest while surging, and the angler steers against the pull.
+    lane: 0,
+    steer: 0,
+    snags: [
+      { at: 0.52, lane: Math.random() < 0.5 ? -0.62 : 0.62, kind: 'rock', passed: false },
+      { at: 0.27, lane: Math.random() < 0.5 ? -0.58 : 0.58, kind: 'log', passed: false },
+    ],
+    snagHits: 0,
+    cleanPasses: 0,
   };
 }
 
 // Advances the fight. Returns event flags for sound and splash effects.
-export function updateFight(fight, dt, holding, gearLevels, rng) {
-  const events = { surgeStarted: false, telegraphStarted: false, snapped: false, landed: false, escaped: false };
+export function updateFight(fight, dt, holding, gearLevels, rng, steer = 0) {
+  const events = { surgeStarted: false, telegraphStarted: false, snapped: false, landed: false, escaped: false, snagHit: false, cleanPass: false };
+  const prevDistance = fight.distance;
+  fight.steer = steer;
   const fish = fight.species;
   const tired = fight.stamina <= 0;
 
@@ -121,6 +136,36 @@ export function updateFight(fight, dt, holding, gearLevels, rng) {
   fight.stamina = Math.max(0, fight.stamina);
   fight.distance = Math.max(0, fight.distance);
 
+  // Steering: the angler's A/D input moves the fish across the lane; the
+  // fish itself pulls toward the next snag, hardest on a surge.
+  const upcoming = fight.snags.find((snag) => !snag.passed);
+  fight.lane += steer * dt * 1.25;
+  if (upcoming && !tired) {
+    const pull = (fight.surging ? 0.5 : fight.telegraph > 0 ? 0.34 : 0.16) * fish.fight;
+    fight.lane += Math.sign(upcoming.lane - fight.lane) * Math.min(Math.abs(upcoming.lane - fight.lane), pull * dt);
+  }
+  fight.lane = Math.max(-1, Math.min(1, fight.lane));
+
+  // Crossing a snag's distance: clear lane tires the fish, a dragged line
+  // spikes strain and gives the fish line back.
+  for (const snag of fight.snags) {
+    if (!snag.passed && prevDistance > snag.at && fight.distance <= snag.at) {
+      snag.passed = true;
+      if (Math.abs(fight.lane - snag.lane) < 0.38) {
+        fight.snagHits += 1;
+        fight.strain = Math.min(1, fight.strain + 0.34 / lineTolerance);
+        fight.tension = Math.min(1.02, fight.tension + 0.24);
+        fight.distance += 0.07;
+        events.snagHit = true;
+        if (fight.strain >= 1) { fight.snapped = true; events.snapped = true; }
+      } else {
+        fight.cleanPasses += 1;
+        fight.stamina = Math.max(0, fight.stamina - 0.07 / fight.staminaMax);
+        events.cleanPass = true;
+      }
+    }
+  }
+
   if (fight.distance >= 1.08) {
     fight.escaped = true;
     events.escaped = true;
@@ -135,7 +180,7 @@ export function updateFight(fight, dt, holding, gearLevels, rng) {
 // the dock, breaking out in leaps whose height grows as it nears the boards.
 export function fightFishPose(fight, t, bobberX) {
   const dockEdgeX = 452;
-  const x = dockEdgeX + fight.distance * (bobberX - dockEdgeX);
+  const x = dockEdgeX + fight.distance * (bobberX - dockEdgeX) + (fight.lane ?? 0) * 66;
   const leap = Math.max(0, Math.sin(t * 1.9 + fight.leapPhase));
   const leapHeight = Math.pow(leap, 2.4) * (120 + (1 - fight.distance) * 130);
   const surfaceY = 540 + fight.distance * 70;
@@ -143,5 +188,10 @@ export function fightFishPose(fight, t, bobberX) {
   const angle = leapHeight > 26
     ? -0.85 + leap * 0.9
     : Math.sin(t * 3.1 + fight.leapPhase) * 0.22 + (fight.telegraph > 0 ? 0.5 : 0);
-  return { x, y, angle, airborne: leapHeight > 30, surfaceY };
+  return { x, y, angle: angle + (fight.steer ?? 0) * -0.12, airborne: leapHeight > 30, surfaceY };
+}
+
+// The next snag the fish will be dragged past, for the steer indicator.
+export function nextSnag(fight) {
+  return fight?.snags?.find((snag) => !snag.passed) ?? null;
 }

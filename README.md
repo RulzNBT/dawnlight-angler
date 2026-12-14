@@ -7,8 +7,10 @@
 One day of fishing on a mountain lake, from first light to lantern-light —
 and one day to win the Dawnlight Festival Cup. Hold to charge your cast,
 land the bobber in the spot's sweet depth, press the moment it dives, then
-fight the fish against line tension — ease off when it surges or the line
-snaps. Every landed fish scores Festival Cup points against seven rival
+fight the fish against line tension and steer it clear of the rocks and
+drowned logs between it and the dock — ease off when it surges, steer with
+A/D, or the line snaps. Landed fish wait in your creel while the festival
+market's hourly prices rise and fall: sell into a rise, or hold and gamble. Every landed fish scores Festival Cup points against seven rival
 anglers — Mara, Tobin, Wren, Sable, Juno, Pip and Orin — whose boats fish
 the same lake while you do; the eight-angler standings move with each
 catch and first place pays 300 coins at day end. Eight waters, eight
@@ -39,6 +41,10 @@ canvas and every sound is synthesised with WebAudio.
 - **Press when the bobber dives** — the `!` is your window; fast is PERFECT.
 - **Hold to reel** — keep line tension in the green band. A surging fish
   tilts and reddens the line: ease off or strain snaps it.
+- **◀ A / D ▶ steer** — the fish pulls toward snags; steer it clear.
+  Dragging the line over a rock or log spikes strain.
+- **Creel + market (S)** — prices move hourly per species. Sell the creel
+  in the shop, or hold for a better hour; it auto-sells at day end.
 - **1–8** — Reed Shallows, Deep Channel, Lily Cove, Falls Pool, Ember
   Inlet, Pine Narrows, Drowned Orchard, Obsidian Shelf.
 - **B** — change bait (worm, spoon lure, glow grub, dawn fly, ember roe,

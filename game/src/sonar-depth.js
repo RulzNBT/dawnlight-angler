@@ -52,72 +52,61 @@ export function strataById(strataId) {
   return STRATA[strataIndex(strataId)];
 }
 
-// The sonar gauge: three stacked bands at the dock's foot, the chosen one
-// lit gold, fish blips drifting in their home layers. Returns click
-// regions so a band can be picked with the mouse as well as key D.
+// The sonar gauge: three compact pills above the control strip — the
+// chosen stratum lit gold, blips drifting in their home layers. Click a
+// pill or press D. Slim on purpose: the water is the picture.
 export function drawSonarGauge(ctx, strataId, t, blipSpecies) {
-  const x = 16, y = 548, w = 308, bandH = 34;
+  const x = 12, y = 630, pillW = 150, pillH = 38, gap = 8;
   const regions = [];
   ctx.save();
-  ctx.fillStyle = 'rgba(8,20,32,0.88)';
-  roundRect(ctx, x - 6, y - 30, w + 12, bandH * 3 + 40, 14);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(127,216,201,0.55)';
-  ctx.lineWidth = 1.6;
-  roundRect(ctx, x - 6, y - 30, w + 12, bandH * 3 + 40, 14);
-  ctx.stroke();
   ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(8,20,32,0.82)';
+  roundRect(ctx, x - 4, y - 22, pillW * 3 + gap * 2 + 8, pillH + 28, 13);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(127,216,201,0.5)';
+  ctx.lineWidth = 1.5;
+  roundRect(ctx, x - 4, y - 22, pillW * 3 + gap * 2 + 8, pillH + 28, 13);
+  ctx.stroke();
   ctx.fillStyle = '#7fd8c9';
-  ctx.font = 'bold 16px Georgia, serif';
-  ctx.fillText('◉ SONAR STRATA', x + 4, y - 10);
-  ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(253,246,227,0.85)';
-  ctx.font = 'bold 13.5px Georgia, serif';
-  ctx.fillText('key D / click a layer', x + w - 2, y - 10);
+  ctx.font = 'bold 14.5px Georgia, serif';
+  ctx.fillText('◉ SONAR STRATA — key D / click', x + 4, y - 7);
 
   STRATA.forEach((strata, i) => {
-    const by = y + i * bandH;
+    const px = x + i * (pillW + gap);
     const active = strata.id === strataId;
-    const depthShade = ['rgba(84,160,190,0.50)', 'rgba(38,96,124,0.62)', 'rgba(13,42,66,0.85)'][i];
+    const depthShade = ['rgba(84,160,190,0.55)', 'rgba(38,96,124,0.65)', 'rgba(13,42,66,0.9)'][i];
     ctx.fillStyle = depthShade;
-    roundRect(ctx, x, by, w, bandH - 4, 8);
+    roundRect(ctx, px, y, pillW, pillH, 10);
     ctx.fill();
     if (active) {
       ctx.strokeStyle = '#ffd76a';
       ctx.lineWidth = 3;
-      roundRect(ctx, x, by, w, bandH - 4, 8);
-      ctx.stroke();
-      // Sonar ping sweeping the chosen layer.
-      const pingX = x + 196 + ((t * 70) % 96);
-      ctx.strokeStyle = 'rgba(255,215,106,0.5)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(pingX, by + bandH / 2 - 2, 16, 9, 0, 0, Math.PI * 2);
+      roundRect(ctx, px, y, pillW, pillH, 10);
       ctx.stroke();
     }
-    ctx.textAlign = 'left';
     ctx.fillStyle = active ? '#ffd76a' : '#eaf6fb';
-    ctx.font = 'bold 16.5px Georgia, serif';
-    ctx.fillText(`${active ? '▶ ' : ''}${strata.name}`, x + 10, by + 21);
-    ctx.font = '13.5px Georgia, serif';
-    ctx.fillStyle = 'rgba(234,246,251,0.85)';
-    ctx.fillText(strata.metres, x + 128, by + 21);
-    regions.push({ x, y: by, w, h: bandH - 4, action: 'strata', id: strata.id });
+    ctx.font = 'bold 16px Georgia, serif';
+    ctx.fillText(`${active ? '▶ ' : ''}${strata.name}`, px + 10, y + 17);
+    ctx.font = '13px Georgia, serif';
+    ctx.fillStyle = 'rgba(234,246,251,0.9)';
+    ctx.fillText(strata.metres, px + 10, y + 33);
+    regions.push({ x: px, y, w: pillW, h: pillH, action: 'strata', id: strata.id });
   });
 
-  // Blips: a few known species sitting in their home layers.
+  // Blips: known species sitting in their home-layer pill.
   ctx.fillStyle = '#aef2e2';
   for (const [i, species] of (blipSpecies ?? []).entries()) {
     const layer = strataIndex(layerOfSpecies(species));
-    const bx = x + 196 + ((i * 53 + Math.sin(t * 0.7 + i * 2.1) * 9) % 96);
-    const by = y + layer * bandH + 15 + Math.sin(t * 1.6 + i * 1.7) * 3;
+    const px = x + layer * (pillW + gap);
+    const bx = px + 104 + ((i * 29 + Math.sin(t * 0.7 + i * 2.1) * 6) % 36);
+    const by = y + 13 + (i % 3) * 8 + Math.sin(t * 1.6 + i * 1.7) * 2;
     ctx.beginPath();
-    ctx.ellipse(bx, by, 7, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(bx, by, 6, 2.8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(bx - 7, by);
-    ctx.lineTo(bx - 12, by - 4);
-    ctx.lineTo(bx - 12, by + 4);
+    ctx.moveTo(bx - 6, by);
+    ctx.lineTo(bx - 10, by - 3.5);
+    ctx.lineTo(bx - 10, by + 3.5);
     ctx.closePath();
     ctx.fill();
   }

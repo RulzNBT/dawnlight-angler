@@ -7,9 +7,10 @@
 import { SPECIES, SPOTS, BAITS, GEAR, WEATHERS, CONTRACT_POOL, speciesById, pickSpecies, rollWeightKg, catchValueCoins, qualityOf, rarityOf } from './species-and-spots.js';
 import { paletteAtHour, DAY_END_HOUR } from './day-cycle.js';
 import { drawFish, fishMouthPoint } from './fish-painting.js';
-import { VIEW, drawBackdrop, drawDockAndAngler, drawSpotDressing, drawForegroundReeds, drawFishingLine, drawBobber, drawRipple, drawSplashParticles } from './scene-painting.js';
+import { VIEW, drawBackdrop, drawDockAndAngler, drawSpotDressing, drawForegroundReeds, drawSnag, drawFishingLine, drawBobber, drawRipple, drawSplashParticles } from './scene-painting.js';
 import { drawSonarGauge, nextStrata, strataById, layerOfSpecies } from './sonar-depth.js';
-import { castLanding, biteDelaySeconds, createFight, updateFight, fightFishPose } from './cast-and-reel.js';
+import { castLanding, biteDelaySeconds, createFight, updateFight, fightFishPose, nextSnag } from './cast-and-reel.js';
+import { marketQuote, creelValue, topMovers } from './market-board.js';
 import { drawHud, drawControlStrip, drawPromptBanner, drawBiteMark, drawCastPowerMeter, drawTensionMeter, drawCatchCard, drawLogPanel, drawShopPanel, drawHelpPanel, drawDaySummary, drawTitleCard } from './panels-log-shop.js';
 import { ensureAudio, toggleMute, isMuted, lakeSounds, ambienceForHour } from './synth-audio.js';
 import { RIVALS, createCup, applyCatchToCup, bossFor, cupLine, cupStandings, cupPrize, cupRank } from './festival-cup.js';
@@ -89,7 +90,9 @@ const state = {
   dawnToday: 0,
   nightToday: 0,
   bestComboToday: 0,
+  creel: [], // landed fish held for the festival market: sell or hold
 };
+const steerKeys = new Set();
 window.__dawnlight = state;
 
 const spot = () => SPOTS.find((s) => s.id === state.spotId);
@@ -146,8 +149,8 @@ function contractLine() {
   const done = state.contracts.filter((c) => c.done).length;
   const next = state.contracts.find((c) => !c.done);
   return next
-    ? `Contracts ${done}/3 · ${next.label} ${Math.min(next.progress, next.target)}/${next.target}`
-    : 'Contracts 3/3 ✓ all paid at day end';
+    ? `Contracts ${done}/3 · ${Math.min(next.progress, next.target)}/${next.target}`
+    : 'Contracts 3/3 ✓';
 }
 
 function saveGame() {
@@ -157,7 +160,7 @@ function saveGame() {
       day: state.day, coins: state.coins, almanac: state.almanac,
       gearLevels: state.gearLevels, baitOwned: state.baitOwned, baitId: state.baitId,
       lifetimeCatches: state.lifetimeCatches, biggestEver: state.biggestEver,
-      bestCombo: state.bestCombo, strataId: state.strataId,
+      bestCombo: state.bestCombo, strataId: state.strataId, creel: state.creel,
     }));
   } catch { /* private mode: the lake forgets, the game goes on */ }
 }
@@ -179,6 +182,7 @@ function loadGame() {
     state.biggestEver = save.biggestEver ?? null;
     state.bestCombo = save.bestCombo ?? 0;
     state.strataId = save.strataId ?? 'mid';
+    state.creel = save.creel ?? [];
   } catch { /* a corrupt save never sinks the boat */ }
 }
 
@@ -286,19 +290,20 @@ function landFish() {
   if (rarityOf(species) === 'RARE' || species.legendary) state.rareToday += 1;
   if (state.hour < 8) state.dawnToday += 1;
   if (state.hour >= 20) state.nightToday += 1;
-  const coins = catchValueCoins(species, kg, Math.max(0, state.combo - 1));
+  const baseCoins = catchValueCoins(species, kg, Math.max(0, state.combo - 1));
+  const quote = marketQuote(species.id, state.day, state.hour);
+  const coins = Math.round(baseCoins * quote.mult); // sell-now value in the creel
   const rec = state.almanac[species.id] ?? { count: 0, bestKg: 0, totalCoins: 0 };
   const isRecord = kg > rec.bestKg && rec.count > 0;
   const isNewSpecies = rec.count === 0;
   if (quality.id === 'crown') rec.crown = true;
   rec.count += 1;
   rec.bestKg = Math.max(rec.bestKg, kg);
-  rec.totalCoins += coins;
+  rec.totalCoins += baseCoins;
   state.almanac[species.id] = rec;
-  state.coins += coins;
+  state.creel.push({ speciesId: species.id, kg, baseCoins });
   state.dayCatches += 1;
   state.dayKg += kg;
-  state.dayCoins += coins;
   if (!state.bestToday || kg > state.bestToday.kg) state.bestToday = { name: species.name, kg };
   state.speciesToday[species.id] = true;
   state.spotCatchesToday[state.spotId] = (state.spotCatchesToday[state.spotId] ?? 0) + 1;
@@ -308,7 +313,7 @@ function landFish() {
   if (bossBonus > 0) state.bossLandedToday += 1;
   const cupGain = applyCatchToCup(state.cup, species, kg, quality, perfectHook, bossBonus);
   state.bossToday = null;
-  state.catchCard = { species, kg, coins, perfect: perfectHook, isRecord, quality, combo: state.combo, isNewSpecies, wiggle: 2, cupGain, cupRank: cupRank(state.cup) };
+  state.catchCard = { species, kg, coins, perfect: perfectHook, isRecord, quality, combo: state.combo, isNewSpecies, wiggle: 2, cupGain, cupRank: cupRank(state.cup), marketMult: quote.mult, marketArrow: quote.arrow };
   contractProgress();
   saveGame();
   if (isNewSpecies) say(`New species! ${species.name}`, `${rarityOf(species)} · ${species.blurb}`, 3.4);
@@ -319,6 +324,7 @@ function landFish() {
   splash(520, 512, 54, 1.5);
   lakeSounds.bobberSplash(true);
   lakeSounds.catchChime(coins >= 120);
+  if (!isNewSpecies && !species.legendary) say(`${species.name} in the creel`, `market ×${quote.mult.toFixed(2)} ${quote.arrow} — sell now ${coins}c in the shop (S), or hold`, 2.6);
   setTimeout(() => lakeSounds.coinClink(), 420);
 }
 
@@ -330,7 +336,7 @@ function loseFish(kind) {
   state.mode = 'idle';
   if (kind === 'snapped') {
     lakeSounds.lineSnap();
-    say('The line snapped!', `${name} was too much — ease off during surges, or buy stronger line`, 3);
+    say('The line snapped!', `${name} was too much — ease off on surges, steer clear of snags`, 3);
   } else if (kind === 'escaped') {
     say('It ran out the spool…', `${name} took all the line. Reel more, rest less`, 3);
   } else {
@@ -386,7 +392,31 @@ function buyBait(id) {
   saveGame();
 }
 
+// Sell the whole creel at this hour's festival-market prices. Holding is
+// the gamble: prices turn hourly, and the creel auto-sells at day end.
+function sellCreel() {
+  if (!state.creel.length) { lakeSounds.deniedBuzz(); return 0; }
+  let total = 0;
+  for (const entry of state.creel) {
+    const value = Math.round(entry.baseCoins * marketQuote(entry.speciesId, state.day, state.hour).mult);
+    total += value;
+    const rec = state.almanac[entry.speciesId];
+    if (rec) rec.totalCoins += value - entry.baseCoins; // market premium lands in the book
+  }
+  state.creel = [];
+  state.coins += total;
+  state.dayCoins += total;
+  contractProgress();
+  lakeSounds.buyThunk();
+  setTimeout(() => lakeSounds.coinClink(), 120);
+  say(`Creel sold — +${total} coins`, 'Festival market prices turn every hour', 2.6);
+  saveGame();
+  return total;
+}
+
 function nextDay() {
+  const closingSale = state.creel.length ? creelValue(state.creel, state.day, state.hour) : 0;
+  if (closingSale) { state.coins += closingSale; state.dayCoins += closingSale; state.creel = []; }
   const contractPay = state.contracts.filter((c) => c.done).reduce((a, c) => a + c.reward, 0);
   const prize = cupPrize(state.cup);
   state.coins += contractPay + prize;
@@ -416,7 +446,7 @@ function nextDay() {
   state.mode = 'idle';
   saveGame();
   say(`Day ${state.day} dawns — ${weather().name}`,
-    `${contractPay ? `Contracts paid +${contractPay}. ` : ''}${prize ? `Festival Cup prize +${prize} coins. ` : ''}${weather().note}`, 3.6);
+    `${closingSale ? `Creel auto-sold +${closingSale}. ` : ''}${contractPay ? `Contracts paid +${contractPay}. ` : ''}${prize ? `Festival Cup prize +${prize} coins. ` : ''}${weather().note}`, 3.6);
 }
 
 // ---------- input ----------
@@ -452,9 +482,13 @@ function release() {
   if (wasHolding && state.mode === 'charging' && !state.panel) releaseCast(lastRodTip);
 }
 
+const steerInput = () => (steerKeys.has('right') ? 1 : 0) - (steerKeys.has('left') ? 1 : 0);
+
 window.addEventListener('keydown', (e) => {
-  if (e.repeat) return;
   const key = e.key.toLowerCase();
+  if (key === 'a' || key === 'arrowleft') { steerKeys.add('left'); e.preventDefault(); return; }
+  if (key === 'arrowright' || (key === 'd' && state.mode === 'reeling')) { steerKeys.add('right'); e.preventDefault(); return; }
+  if (e.repeat) return;
   if (key === ' ' || key === 'enter') {
     e.preventDefault();
     press();
@@ -475,7 +509,10 @@ window.addEventListener('keydown', (e) => {
   else if (key === 'escape') state.panel = null;
 });
 window.addEventListener('keyup', (e) => {
-  if (e.key === ' ') release();
+  const key = e.key.toLowerCase();
+  if (key === ' ') release();
+  if (key === 'a' || key === 'arrowleft') steerKeys.delete('left');
+  if (key === 'd' || key === 'arrowright') steerKeys.delete('right');
 });
 
 function canvasPoint(e) {
@@ -502,11 +539,14 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (region.action === 'strata') { state.strataId = region.id; lakeSounds.uiTick(); saveGame(); }
     else if (region.action === 'log-tab') { state.logTab = region.id; lakeSounds.uiTick(); }
     else if (region.action === 'next-day') nextDay();
+    else if (region.action === 'sell-creel') sellCreel();
+    else if (region.action === 'steer-left') steerKeys.add('left');
+    else if (region.action === 'steer-right') steerKeys.add('right');
     return;
   }
   press();
 });
-window.addEventListener('pointerup', release);
+window.addEventListener('pointerup', () => { steerKeys.delete('left'); steerKeys.delete('right'); release(); });
 
 // ---------- update ----------
 
@@ -567,7 +607,7 @@ function update(dt) {
       loseFish('missed');
     }
   } else if (state.mode === 'reeling') {
-    const events = updateFight(state.fight, dt, state.holding, state.gearLevels, rng);
+    const events = updateFight(state.fight, dt, state.holding, state.gearLevels, rng, steerInput());
     if (events.telegraphStarted) lakeSounds.lineStrain();
     if (events.surgeStarted) {
       const pose = fightFishPose(state.fight, state.t, state.bobber.x);
@@ -587,6 +627,12 @@ function update(dt) {
         lakeSounds.lineStrain();
         state.strainSoundIn = 0.4;
       }
+    }
+    if (events.snagHit && !events.snapped) {
+      lakeSounds.lineStrain();
+      say('Line dragged over a snag!', 'Strain spiked — steer ◀ A · D ▶ clear of the next one', 2.2);
+    } else if (events.cleanPass) {
+      say('Steered clear ✓', 'Clean pass — the fish tires faster', 1.6);
     }
     if (events.snapped) loseFish('snapped');
     else if (events.escaped) loseFish('escaped');
@@ -655,8 +701,9 @@ function render() {
     const fish = state.waitingFish;
     if (fish) {
       // Nose toward the bobber: the shadow is closing on the bait.
-      drawFish(ctx, fish.species, fish.x, fish.y, fish.size, -0.05, false,
-        { shadow: state.mode === 'bite' ? 0.74 : 0.58, wiggle: state.t * 5, glow: glow });
+      drawFish(ctx, fish.species, fish.x, fish.y, fish.size, -0.13, false,
+        { shadow: state.mode === 'bite' ? 0.78 : 0.6, wiggle: state.t * 5, glow: glow });
+      drawRipple(ctx, fish.x + fish.size * 0.52, state.bobber.y + 6, 30, 0.55);
     }
     const sunk = state.mode === 'bite';
     const bobY = state.bobber.y + (sunk ? 9 : Math.sin(state.t * 2.1) * 2.4);
@@ -665,6 +712,12 @@ function render() {
     if (state.mode === 'bite') drawBiteMark(ctx, state.bobber.x, state.bobber.y, state.t);
   } else if (state.mode === 'reeling' && state.fight) {
     const fight = state.fight;
+    for (const snag of fight.snags ?? []) {
+      const snagX = 452 + snag.at * (state.bobber.x - 452) + snag.lane * 66;
+      const snagY = 540 + snag.at * 70;
+      drawSnag(ctx, snagX, snagY, snag.kind, state.t,
+        !snag.passed && fight.distance - snag.at < 0.2 && fight.distance > snag.at);
+    }
     const fishPose = state.shotPose ?? fightFishPose(fight, state.t, state.bobber.x);
     const length = state.shotPose?.length ?? 130 + Math.min(120, fight.kg * 42);
     const mouth = fishMouthPoint(fight.species, fishPose.x, fishPose.y, length, fishPose.angle, true);
@@ -698,6 +751,7 @@ function render() {
       dayCatches: state.dayCatches, spotName: spot().name,
       baitName: bait().name, muted: isMuted(),
       weather: weather(), contractLine: contractLine(), combo: state.combo, cupLine: cupLine(state.cup),
+      creelCount: state.creel.length,
     });
   }
 
@@ -710,26 +764,33 @@ function render() {
       flying: '',
       waiting: 'watch the bobber…',
       bite: 'NOW!',
-      reeling: 'hold to reel · ease off on the surge',
+      reeling: 'hold SPACE reel · ◀ A / D ▶ steer clear of snags',
       caught: 'click / SPACE — fish on',
     };
     state.regions = drawControlStrip(ctx, {
-      spotId: state.spotId, baitName: bait().name, hint: hints[state.mode] ?? '',
+      spotId: state.spotId, baitName: bait().name, hint: state.mode === 'reeling' ? '' : (hints[state.mode] ?? ''),
     });
-    const blips = SPECIES.filter((sp) => (sp.spots[state.spotId] ?? 0) >= 3).slice(0, 9);
-    state.regions = [...state.regions, ...drawSonarGauge(ctx, state.strataId, state.t, blips)];
+    if (state.mode !== 'reeling') {
+      const blips = SPECIES.filter((sp) => (sp.spots[state.spotId] ?? 0) >= 3).slice(0, 9);
+      state.regions = [...state.regions, ...drawSonarGauge(ctx, state.strataId, state.t, blips)];
+    }
     if (state.mode === 'charging') drawCastPowerMeter(ctx, state.power, spot());
     if (state.mode === 'bite') {
-      drawPromptBanner(ctx, 'BITE! Press SPACE — HOOK!', `${spot().name} · ${bait().name} · sonar ${strataById(state.strataId).name} · Cup ${cupRank(state.cup) === 1 ? '1st of 8' : 'chasing'} ${state.cup.you} pts`, '#ff8a70');
+      const biteQuote = state.waitingFish ? marketQuote(state.waitingFish.species.id, state.day, state.hour) : null;
+      drawPromptBanner(ctx, 'BITE! Press SPACE — HOOK!',
+        `${spot().name} · ${bait().name} · sonar ${strataById(state.strataId).name}${biteQuote ? ` · market ×${biteQuote.mult.toFixed(2)} ${biteQuote.arrow}` : ''}`, '#ff8a70');
     } else if (state.mode === 'reeling' && state.fight) {
-      drawTensionMeter(ctx, {
+      state.regions = [...state.regions, ...drawTensionMeter(ctx, {
         tension: state.fight.tension,
         strain: state.fight.strain,
         staminaLeft: state.fight.stamina,
         surging: state.fight.surging || state.fight.telegraph > 0,
         holding: state.holding,
         fishName: state.fight.species.name,
-      });
+        lane: state.fight.lane ?? 0,
+        steer: steerInput(),
+        snag: nextSnag(state.fight),
+      })];
     }
     if (state.mode === 'caught' && state.catchCard) {
       drawCatchCard(ctx, { ...state.catchCard, wiggle: state.t * 7 });
@@ -745,7 +806,16 @@ function render() {
       dayCoins: state.dayCoins, bestLabel: bestLabel(), almanac: state.almanac,
       contracts: state.contracts, logTab: state.logTab,
       cupRows: cupStandings(state.cup),
-      recordsLine: state.biggestEver ? `biggest ${state.biggestEver.name} ${state.biggestEver.kg.toFixed(2)} kg · lifetime ${state.lifetimeCatches}` : '',
+      recordsLine: state.biggestEver ? `biggest ever ${state.biggestEver.kg.toFixed(2)} kg · lifetime ${state.lifetimeCatches}` : '',
+      marketLine: (() => {
+        const movers = topMovers(SPECIES, state.day, state.hour, 2);
+        const medals = [
+          Object.keys(state.cup.bossLanded ?? {}).length ? '★ boss' : '☆ boss',
+          cupRank(state.cup) === 1 ? '★ cup leader' : '☆ cup leader',
+          Object.keys(state.almanac).length >= 40 ? '★ 40 species' : '☆ 40 species',
+        ].join(' · ');
+        return `▲▼ ${movers.map((m) => `${m.species.name} ×${m.mult.toFixed(2)} ${m.arrow}`).join(' · ')} · creel ${state.creel.length} = ${creelValue(state.creel, state.day, state.hour)}c · ${medals}`;
+      })(),
     });
   } else if (state.panel === 'shop') {
     state.regions = drawShopPanel(ctx, {
@@ -754,9 +824,12 @@ function render() {
       dayCatches: state.dayCatches, dayKg: state.dayKg,
       dayCoins: state.dayCoins, bestLabel: bestLabel(),
       speciesFound: Object.keys(state.almanac).length,
-      tipLine: `Forecast: ${weather().icon} ${weather().name} — ${weather().note}`,
       cupLine: cupLine(state.cup),
-      ledgerLine: `Contracts ${state.contracts.filter((c) => c.done).length}/3 done · +${state.contracts.filter((c) => c.done).reduce((a, c) => a + c.reward, 0)}c due at day end · cup prize ${cupPrize(state.cup)}c if it holds · ${weather().icon} ${weather().name}`,
+      ledgerLine: `Contracts ${state.contracts.filter((c) => c.done).length}/3 · +${state.contracts.filter((c) => c.done).reduce((a, c) => a + c.reward, 0)}c due · cup prize ${cupPrize(state.cup)}c · ${weather().icon} ${weather().name}`,
+      marketRows: topMovers(SPECIES, state.day, state.hour, 4)
+        .map((m) => ({ name: m.species.name, mult: m.mult, pct: m.pct, arrow: m.arrow })),
+      creelCount: state.creel.length,
+      creelValue: creelValue(state.creel, state.day, state.hour),
     });
   } else if (state.panel === 'help') {
     drawHelpPanel(ctx);
@@ -780,19 +853,21 @@ function stageShot(name) {
       state.almanac[id] = { count, bestKg, totalCoins, crown: !!crown };
     }
   };
-  // One closed, chronological day-5 Festival Cup story. Coins open at 180.
-  // 1 cover 06:09 Falls mist, MIDWATER stratum: 4 fish, earned 132, coins
-  //   180+132 = 312, Cup 2nd of 8 (You 612, Mara 648) with the Aurora
-  //   Trout boss on the line; landing it pays 756 coins (150/kg x 3.10 x
-  //   SILVER 1.25 x combo 1.3) and 368 cup points (20 + 56 + 120 legendary
-  //   + 12 silver + 10 perfect + 150 boss bonus), flipping the standings.
-  // 2 bite 17:40 Channel rain, DEEP stratum: 8 fish, earned 1030, coins
-  //   1210, Cup 1st 1089 (612+368 boss +109 from three more fish).
-  // 3 log 18:30: 11 fish, earned 1146, coins 1326, Cup 1st 1192, 34 of 48
-  //   species, almanac counts sum to the lifetime 132.
-  // 4 shop 21:10 Ember night: 13 fish, earned 1208, Moonthread Line bought
-  //   for 560, coins 180+1208-560 = 828, contracts +460c due at day end
-  //   (170+150+140), Cup 1st 1278. Gear only ever goes up.
+  // One closed, chronological day-5 Festival Cup story. Coins open at 180;
+  // dayCoins is SOLD earnings — landed fish wait in the creel for the
+  // hourly festival market, so creel fish are not in the coin totals.
+  // 1 cover 06:09 Falls mist, MIDWATER: 4 fish, sold 132, coins 312,
+  //   creel 1 held (Mossback, price down), Cup 2nd of 8 (612 vs Mara 648),
+  //   Aurora Trout boss on the line steered clear of the rock snag;
+  //   landing it is worth 756 base (150/kg x 3.10 x SILVER 1.25 x combo
+  //   1.3) at market x1.50 and 368 cup points, flipping the standings.
+  // 2 bite 17:40 Channel rain, DEEP: 8 fish, sold 1030, coins 1210,
+  //   creel 2 held, Cup 1st 1089.
+  // 3 log 18:30: 11 fish, sold 1146, coins 1326, creel 3 held, Cup 1st
+  //   1192, 34 of 48 species, almanac counts sum to the lifetime 132.
+  // 4 shop 21:10 Ember night: 13 fish, sold 1208, Moonthread Line bought
+  //   for 560, coins 180+1208-560 = 828, creel 2 held at live prices,
+  //   contracts +460c due (170+150+140), Cup 1st 1278.
   state.day = 5;
   state.baitOwned = ['worm', 'spoon', 'glow', 'fly', 'roe', 'cricket', 'leech', 'pearl'];
   state.biggestEver = { name: 'Dusk Catfish', kg: 4.60 };
@@ -850,17 +925,27 @@ function stageShot(name) {
     seedAlmanac(almanac34.map(([id, c, b, t, cr]) => id === 'aurora-trout'
       ? [id, 1, b, 513]
       : [id, notYet[id] ?? c, b, t, cr]));
+    state.creel = [{ speciesId: 'mossback-carp', kg: 1.90, baseCoins: 57 }];
     const trout = speciesById('aurora-trout');
     state.bossToday = bossFor('falls', 'mist', 'fly', 6.15);
     state.fight = createFight(trout, 3.10, true, 0.62);
-    Object.assign(state.fight, { distance: 0.42, tension: 0.74, strain: 0.30, stamina: 0.45, telegraph: 0.4 });
+    Object.assign(state.fight, {
+      distance: 0.42, tension: 0.74, strain: 0.30, stamina: 0.45, telegraph: 0.4,
+      lane: -0.55, steer: -1, cleanPasses: 1,
+      snags: [
+        { at: 0.52, lane: 0.62, kind: 'log', passed: true },
+        { at: 0.30, lane: 0.58, kind: 'rock', passed: false },
+      ],
+    });
     state.bobber = { x: 940, y: 568, depth: 0.62 };
-    state.shotPose = { x: 836, y: 318, angle: -0.30, length: 364, airborne: true, surfaceY: 548 };
+    state.shotPose = { x: 824, y: 330, angle: -0.28, length: 322, airborne: true, surfaceY: 548 };
     state.mode = 'reeling';
     state.holding = false;
-    splash(836, 548, 72, 1.8);
+    splash(824, 548, 72, 1.8);
     for (const p of state.particles) { p.x += p.vx * 0.32; p.y += p.vy * 0.32 + 34; }
-    say('LEGENDARY BOSS!', 'Aurora Trout · Cup 2nd of 8 · 612 pts · Mara 648 · land it: +368', 999);
+    const auroraQuote = marketQuote('aurora-trout', 5, 6.15);
+    say('LEGENDARY BOSS — Aurora Trout 3.10 kg',
+      `Steered clear of the rock ◀ · market ×${auroraQuote.mult.toFixed(2)} ${auroraQuote.arrow} · land it: +368 Cup pts`, 999);
   } else if (name === 'bite') {
     state.t = 30.2;
     state.hour = 17.67;
@@ -880,7 +965,8 @@ function stageShot(name) {
     cupAt(1089, [731, 648, 572, 528, 484, 440, 396], true);
     seedAlmanac(almanac34);
     const bass = speciesById('storm-bass');
-    state.waitingFish = { species: bass, x: 756, y: 594, size: 214 };
+    state.creel = [{ speciesId: 'kingfisher-bass', kg: 2.40, baseCoins: 180 }, { speciesId: 'copper-bream', kg: 1.90, baseCoins: 95 }];
+    state.waitingFish = { species: bass, x: 742, y: 596, size: 198 };
     state.bobber = { x: 884, y: 542, depth: 0.78 };
     state.mode = 'bite';
     splash(884, 542, 14, 0.8);
@@ -901,6 +987,7 @@ function stageShot(name) {
     state.lifetimeCatches = 132;
     state.bestToday = { name: 'Aurora Trout', kg: 3.10 };
     state.contracts = contractsAt(11, 1146, 3);
+    state.creel = [{ speciesId: 'storm-bass', kg: 2.80, baseCoins: 220 }, { speciesId: 'ember-perch', kg: 1.10, baseCoins: 80 }, { speciesId: 'fern-dace', kg: 0.60, baseCoins: 26 }];
     cupAt(1192, [814, 716, 632, 584, 536, 488, 440], true);
     seedAlmanac(almanac34);
     state.mode = 'idle';
@@ -920,6 +1007,7 @@ function stageShot(name) {
     state.lifetimeCatches = 134;
     state.bestToday = { name: 'Aurora Trout', kg: 3.10 };
     state.contracts = contractsAt(13, 1208, 3);
+    state.creel = [{ speciesId: 'dusk-catfish', kg: 3.40, baseCoins: 210 }, { speciesId: 'golden-koi', kg: 2.20, baseCoins: 240 }];
     cupAt(1278, [881, 772, 680, 628, 576, 524, 472], true);
     seedAlmanac(almanac34);
     state.mode = 'idle';

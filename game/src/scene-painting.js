@@ -335,7 +335,9 @@ function drawRivalBoats(ctx, palette, t, rivals) {
   rivals.forEach((rival, i) => {
     const x = 520 + i * 108 + Math.sin(t * 0.22 + i * 1.9) * 7;
     const y = 424 + (i % 3) * 13 + Math.sin(t * 1.1 + i * 2.3) * 2.2;
-    const s = 0.82 + (i % 3) * 0.14;
+    const s = 0.86 + (i % 3) * 0.17;
+    const hullColours = ['#6b3a2a', '#2e4a5e', '#5c5a2e', '#4a2e4e', '#7a4a1e', '#274435', '#5e2e35'];
+    const hullLen = 30 + (i % 3) * 7;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -344,12 +346,12 @@ function drawRivalBoats(ctx, palette, t, rivals) {
     ctx.fillStyle = 'rgba(10,24,38,0.35)';
     ctx.beginPath(); ctx.ellipse(0, 13, 34, 4.5, 0, 0, Math.PI * 2); ctx.fill();
     // Hull.
-    ctx.fillStyle = palette.dark > 0.5 ? '#2c2118' : '#5c4230';
+    ctx.fillStyle = palette.dark > 0.5 ? '#241c14' : hullColours[i % hullColours.length];
     ctx.beginPath();
-    ctx.moveTo(-34, 0); ctx.lineTo(34, 0); ctx.lineTo(25, 12); ctx.lineTo(-25, 12);
+    ctx.moveTo(-hullLen, 0); ctx.lineTo(hullLen, 0); ctx.lineTo(hullLen - 9, 13); ctx.lineTo(-hullLen + 9, 13);
     ctx.closePath(); ctx.fill();
     ctx.fillStyle = rival.flag;
-    ctx.fillRect(-34, -3, 68, 4);
+    ctx.fillRect(-hullLen, -3, hullLen * 2, 4);
     // Seated angler with hat, rod arcing over the water.
     const lean = Math.sin(t * 0.9 + i * 2.7) * 2;
     ctx.fillStyle = palette.dark > 0.5 ? '#22262e' : '#37424e';
@@ -357,7 +359,9 @@ function drawRivalBoats(ctx, palette, t, rivals) {
     ctx.fillStyle = '#e8b58c';
     ctx.beginPath(); ctx.arc(-2 + lean, -28, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = rival.flag;
-    ctx.beginPath(); ctx.ellipse(-2 + lean, -32, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
+    if (i % 3 === 0) { ctx.beginPath(); ctx.ellipse(-2 + lean, -32, 11, 3.2, 0, 0, Math.PI * 2); ctx.fill(); }
+    else if (i % 3 === 1) { ctx.beginPath(); ctx.arc(-2 + lean, -31, 6.5, Math.PI, Math.PI * 2); ctx.fill(); ctx.fillRect(2 + lean, -32, 9, 2.6); }
+    else { ctx.beginPath(); ctx.moveTo(-9 + lean, -26); ctx.quadraticCurveTo(-2 + lean, -40, 5 + lean, -26); ctx.closePath(); ctx.fill(); }
     ctx.strokeStyle = 'rgba(30,24,18,0.9)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -373,12 +377,12 @@ function drawRivalBoats(ctx, palette, t, rivals) {
     // Pennant on the stern post.
     ctx.strokeStyle = '#2c2118';
     ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-30, -30); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-30, -34); ctx.stroke();
     ctx.fillStyle = rival.flag;
     ctx.beginPath();
-    ctx.moveTo(-30, -30);
-    ctx.lineTo(-30 + 17 + Math.sin(t * 3 + i * 2) * 2.5, -25);
-    ctx.lineTo(-30, -20);
+    ctx.moveTo(-30, -34);
+    ctx.lineTo(-30 + 22 + Math.sin(t * 3 + i * 2) * 2.5, -28);
+    ctx.lineTo(-30, -22);
     ctx.closePath(); ctx.fill();
     ctx.restore();
   });
@@ -1253,4 +1257,56 @@ export function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
+}
+
+// A snag the hooked fish must be steered clear of: a rock or a drowned
+// log breaking the surface, with a warning ring while it is still ahead.
+export function drawSnag(ctx, x, y, kind, t, warning) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(10,24,38,0.35)';
+  ctx.beginPath(); ctx.ellipse(x, y + 10, 46, 7, 0, 0, Math.PI * 2); ctx.fill();
+  if (warning) {
+    ctx.strokeStyle = `rgba(217,79,56,${0.55 + Math.sin(t * 6) * 0.3})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(x, y + 6, 52, 14, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (kind === 'log') {
+    ctx.fillStyle = '#4a3626';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 44, 11, -0.06, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2c1e12';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    for (const [dx, dy] of [[-26, -4], [-6, -9], [16, -7], [30, -2]]) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y + dy);
+      ctx.lineTo(x + dx - 8, y + dy - 22);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#6e5238';
+    ctx.beginPath(); ctx.ellipse(x - 40, y - 1, 7, 9, 0, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = '#3d4754';
+    ctx.beginPath();
+    ctx.moveTo(x - 42, y + 10);
+    ctx.lineTo(x - 24, y - 20);
+    ctx.lineTo(x - 2, y - 30);
+    ctx.lineTo(x + 22, y - 18);
+    ctx.lineTo(x + 42, y + 10);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#5a6878';
+    ctx.beginPath();
+    ctx.moveTo(x - 24, y - 20);
+    ctx.lineTo(x - 2, y - 30);
+    ctx.lineTo(x + 10, y - 8);
+    ctx.lineTo(x - 12, y - 4);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,248,252,0.75)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 9, 48, 8, 0, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.restore();
 }

@@ -8,7 +8,10 @@
 // wiggle (tail beat phase), mouthOpen, glow (night shine strength 0..1).
 export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
   const L = length;
-  const H = L * species.depth;
+  // Slimmer than the raw depth number: a fish is a long body with a
+  // narrow peduncle, not a tall oval. Disc fish keep most of their depth.
+  const slim = species.body === 'disc' ? 0.72 : species.body === 'eel' ? 1 : species.body === 'deep' ? 0.66 : 0.7;
+  const H = L * species.depth * slim;
   const wig = Math.sin(opts.wiggle ?? 0) * L * 0.05;
   ctx.save();
   ctx.translate(x, y);
@@ -24,19 +27,22 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
       ctx.bezierCurveTo(-L * 0.25, H * 0.7 + wig, L * 0.2, H * 0.9, L * 0.5, 0);
     } else if (species.body === 'disc') {
       ctx.moveTo(L * 0.46, 0);
-      ctx.bezierCurveTo(L * 0.3, -H * 0.62, -L * 0.18, -H * 0.58, -L * 0.34, -H * 0.12 + wig * 0.4);
+      ctx.bezierCurveTo(L * 0.34, -H * 0.5, -L * 0.14, -H * 0.6, -L * 0.34, -H * 0.12 + wig * 0.4);
       ctx.bezierCurveTo(-L * 0.38, H * 0.2, -L * 0.1, H * 0.58, L * 0.22, H * 0.5);
       ctx.bezierCurveTo(L * 0.42, H * 0.4, L * 0.5, H * 0.16, L * 0.46, 0);
     } else {
-      // Anatomical profile: pointed snout, deep shoulder behind the gill,
-      // a belly that tucks up to a narrow caudal peduncle — not an oval.
-      const nose = species.body === 'torpedo' ? L * 0.53 : L * 0.49;
-      ctx.moveTo(nose, H * 0.04);
-      ctx.bezierCurveTo(L * 0.42, -H * 0.34, L * 0.24, -H * 0.58, L * 0.02, -H * 0.57);
-      ctx.bezierCurveTo(-L * 0.18, -H * 0.55, -L * 0.34, -H * 0.3, -L * 0.4, -H * 0.1 + wig * 0.5);
-      ctx.bezierCurveTo(-L * 0.42, H * 0.06 + wig * 0.5, -L * 0.34, H * 0.24, -L * 0.2, H * 0.4);
-      ctx.bezierCurveTo(L * 0.02, H * 0.58, L * 0.3, H * 0.52, L * 0.42, H * 0.3);
-      ctx.bezierCurveTo(L * 0.49, H * 0.2, nose, H * 0.12, nose, H * 0.04);
+      // Anatomical profile: a wedge snout, the deepest point just behind
+      // the gill, a long tapering flank and a narrow caudal peduncle.
+      // Back and belly are deliberately asymmetric — not an oval.
+      const nose = species.body === 'torpedo' ? L * 0.55 : L * 0.51;
+      ctx.moveTo(nose, H * 0.02);
+      ctx.bezierCurveTo(L * 0.46, -H * 0.2, L * 0.32, -H * 0.42, L * 0.12, -H * 0.52);
+      ctx.bezierCurveTo(-L * 0.08, -H * 0.56, -L * 0.26, -H * 0.42, -L * 0.38, -H * 0.14 + wig * 0.5);
+      ctx.lineTo(-L * 0.41, -H * 0.05 + wig * 0.55);
+      ctx.lineTo(-L * 0.41, H * 0.1 + wig * 0.55);
+      ctx.bezierCurveTo(-L * 0.3, H * 0.3, -L * 0.14, H * 0.46, L * 0.06, H * 0.54);
+      ctx.bezierCurveTo(L * 0.26, H * 0.52, L * 0.42, H * 0.34, L * 0.49, H * 0.16);
+      ctx.bezierCurveTo(L * 0.52, H * 0.09, nose, H * 0.06, nose, H * 0.02);
     }
     ctx.closePath();
   };
@@ -47,7 +53,7 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
   // Tail first, so the body overlaps its root.
   ctx.fillStyle = finColour;
   ctx.beginPath();
-  const tailX = species.body === 'disc' ? -L * 0.32 : -L * 0.38;
+  const tailX = species.body === 'disc' ? -L * 0.32 : -L * 0.4;
   const tailY = wig * 0.6;
   const tailH = Math.min(H * 0.58, L * 0.27);
   if (species.tail === 'veil') {
@@ -55,11 +61,11 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.bezierCurveTo(-L * 0.58, -tailH * 1.15 + wig, -L * 0.64, H * 0.08 + wig * 1.4, -L * 0.56, tailH * 1.25 + wig);
     ctx.bezierCurveTo(-L * 0.48, H * 0.36, tailX - L * 0.04, H * 0.14, tailX, tailY);
   } else if (species.tail === 'fork') {
-    ctx.moveTo(tailX, tailY);
-    ctx.quadraticCurveTo(-L * 0.5, -tailH * 0.55 + wig, -L * 0.57, -tailH * 1.08 + wig);
-    ctx.quadraticCurveTo(-L * 0.5, -tailH * 0.2 + wig, -L * 0.48, tailY);
-    ctx.quadraticCurveTo(-L * 0.5, tailH * 0.2 + wig, -L * 0.57, tailH * 1.08 + wig);
-    ctx.quadraticCurveTo(-L * 0.5, tailH * 0.55 + wig, tailX, tailY + H * 0.06);
+    ctx.moveTo(tailX, tailY - H * 0.04);
+    ctx.quadraticCurveTo(-L * 0.54, -tailH * 0.6 + wig, -L * 0.65, -tailH * 1.22 + wig);
+    ctx.quadraticCurveTo(-L * 0.55, -tailH * 0.28 + wig, -L * 0.52, tailY + H * 0.02);
+    ctx.quadraticCurveTo(-L * 0.55, tailH * 0.3 + wig, -L * 0.65, tailH * 1.22 + wig);
+    ctx.quadraticCurveTo(-L * 0.54, tailH * 0.62 + wig, tailX, tailY + H * 0.1);
     ctx.closePath();
   } else if (species.tail === 'fan') {
     ctx.moveTo(tailX, tailY);
@@ -88,7 +94,7 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
         ctx.lineTo(px - L * 0.09, -H * 0.46);
       }
     } else {
-      ctx.bezierCurveTo(L * 0.02, -Math.min(H * 0.72, L * 0.3), -L * 0.18, -Math.min(H * 0.68, L * 0.28), -L * 0.3, -H * 0.3);
+      ctx.bezierCurveTo(L * 0.04, -Math.min(H * 0.8, L * 0.24), -L * 0.16, -Math.min(H * 0.74, L * 0.22), -L * 0.32, -H * 0.26);
       ctx.bezierCurveTo(-L * 0.12, -H * 0.48, L * 0.05, -H * 0.46, L * 0.18, -H * 0.42);
     }
   }
@@ -135,15 +141,15 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     paintPattern(ctx, species, L, H, wig);
     // Scale lattice on every sizeable fish, lateral line, belly shade.
     if (L > 80 && species.body !== 'eel') {
-      ctx.globalAlpha = species.legendary ? 0.34 : 0.26;
+      ctx.globalAlpha = species.legendary ? 0.22 : 0.17;
       ctx.strokeStyle = species.accent;
       ctx.lineWidth = Math.max(1, L * 0.006);
       for (let row = 0; row < 5; row++) {
-        for (let col = 0; col < 10; col++) {
-          const sx = L * (0.36 - col * 0.085) + (row % 2) * L * 0.042;
+        for (let col = 0; col < 13; col++) {
+          const sx = L * (0.38 - col * 0.064) + (row % 2) * L * 0.032;
           const sy = H * (-0.42 + row * 0.21);
           ctx.beginPath();
-          ctx.arc(sx, sy, L * 0.048, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.arc(sx, sy, L * 0.036, 0.15 * Math.PI, 0.85 * Math.PI);
           ctx.stroke();
         }
       }
@@ -175,10 +181,10 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     }
     if (species.legendary) {
       // Aurora ribbons along the flank: the legendary reads at thumbnail size.
-      for (const [off, colour, alpha] of [[-0.2, '#7be8c8', 0.5], [-0.02, '#e87ab1', 0.42], [0.16, '#ffe98a', 0.4]]) {
+      for (const [off, colour, alpha] of [[-0.2, '#7be8c8', 0.38], [-0.02, '#e87ab1', 0.3], [0.16, '#ffe98a', 0.3]]) {
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = colour;
-        ctx.lineWidth = Math.max(2, L * 0.022);
+        ctx.lineWidth = Math.max(1.6, L * 0.013);
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(L * 0.4, H * off);
@@ -213,11 +219,11 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     if (opts.sparkle) {
       ctx.save();
       ctx.fillStyle = opts.sparkle;
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 6; i++) {
         const a = i * 2.4 + (opts.wiggle ?? 0) * 0.4;
         const sx = Math.cos(a) * L * 0.46;
         const sy = Math.sin(a) * H * 0.62;
-        const r = L * 0.018 * (0.7 + 0.5 * Math.sin(a * 3));
+        const r = L * 0.011 * (0.7 + 0.5 * Math.sin(a * 3));
         ctx.beginPath();
         ctx.moveTo(sx, sy - r * 2); ctx.lineTo(sx + r * 0.6, sy - r * 0.6);
         ctx.lineTo(sx + r * 2, sy); ctx.lineTo(sx + r * 0.6, sy + r * 0.6);
@@ -257,7 +263,7 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.strokeStyle = 'rgba(20,30,40,0.42)';
     ctx.lineWidth = Math.max(1.2, L * 0.013);
     ctx.beginPath();
-    ctx.arc(L * 0.24, 0, H * 0.42, -1.05, 1.05);
+    ctx.arc(L * 0.27, 0, H * 0.4, -1.0, 1.0);
     ctx.stroke();
     // Gill plate shading and a jaw line, so the head reads as a head.
     ctx.fillStyle = 'rgba(255,255,255,0.13)';
@@ -272,7 +278,7 @@ export function drawFish(ctx, species, x, y, length, angle, flip, opts = {}) {
     ctx.stroke();
     ctx.restore();
 
-    const eyeX = L * 0.35, eyeY = -H * 0.14, eyeR = Math.max(2, L * 0.0135);
+    const eyeX = L * 0.39, eyeY = -H * 0.13, eyeR = Math.max(1.8, L * 0.0105);
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(eyeX, eyeY, eyeR * 1.12, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#16202b';
@@ -348,8 +354,8 @@ function paintPattern(ctx, species, L, H, wig) {
     case 'spots':
     case 'speckle': {
       const n = species.pattern === 'spots' ? 14 : 30;
-      const r = species.pattern === 'spots' ? L * 0.035 : L * 0.016;
-      ctx.globalAlpha = species.pattern === 'spots' ? 0.5 : 0.65;
+      const r = species.pattern === 'spots' ? L * 0.028 : L * 0.009;
+      ctx.globalAlpha = species.pattern === 'spots' ? 0.45 : 0.5;
       for (let i = 0; i < n; i++) {
         const fx = ((i * 37) % 70) / 70 - 0.5;
         const fy = (((i * 53) % 60) / 60 - 0.5) * 0.95;
@@ -422,7 +428,7 @@ function paintPattern(ctx, species, L, H, wig) {
 
 // The mouth point in canvas space, for tying the line to a hooked fish.
 export function fishMouthPoint(species, x, y, length, angle, flip) {
-  const local = length * 0.48;
+  const local = length * 0.53;
   const dir = flip ? -1 : 1;
   return {
     x: x + Math.cos(angle) * local * dir,
