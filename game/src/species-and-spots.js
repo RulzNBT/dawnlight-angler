@@ -436,7 +436,7 @@ function hourInWindow(hour, [from, to]) {
 // the sonar stratum the bait fishes in all matter. Landing in the spot's
 // sweet depth band is worth a real bonus; fishing a species' home stratum
 // is worth more, and the far stratum almost silences it.
-export function biteWeight(species, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear', strataId = 'mid') {
+export function biteWeight(species, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear', strataId = 'mid', rareBoost = 1) {
   let w = (species.spots[spotId] ?? 0.2) * (species.bait[baitId] ?? 1) * strataWeight(species, strataId);
   w *= hourInWindow(hour, species.hours) ? 1 : 0.04;
   const spot = SPOTS.find((s) => s.id === spotId);
@@ -447,11 +447,13 @@ export function biteWeight(species, spotId, hour, baitId, castDepth, lanternLeve
   if (weatherId === 'rain' && species.fight >= 1.1) w *= 1.7;
   if (weatherId === 'mist' && hour < 10) w *= 1.35;
   if (weatherId === 'wind' && spotId === 'reeds') w *= 1.4;
+  // A rigged Deepglow Rig: rare and legendary fish commit far more readily.
+  if (rareBoost !== 1 && (species.legendary || species.coinsPerKg >= 70)) w *= rareBoost;
   return w;
 }
 
-export function pickSpecies(rng, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear', strataId = 'mid') {
-  const weights = SPECIES.map((s) => biteWeight(s, spotId, hour, baitId, castDepth, lanternLevel, weatherId, strataId));
+export function pickSpecies(rng, spotId, hour, baitId, castDepth, lanternLevel, weatherId = 'clear', strataId = 'mid', rareBoost = 1) {
+  const weights = SPECIES.map((s) => biteWeight(s, spotId, hour, baitId, castDepth, lanternLevel, weatherId, strataId, rareBoost));
   const total = weights.reduce((a, b) => a + b, 0);
   let roll = rng() * total;
   for (let i = 0; i < SPECIES.length; i++) {

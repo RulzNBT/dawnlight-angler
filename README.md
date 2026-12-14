@@ -17,7 +17,16 @@ A/D, or the line snaps. Landed fish wait in your creel while the festival
 market's hourly prices rise and fall: sell into a rise, or hold and gamble. Every landed fish scores Festival Cup points against seven rival
 anglers — Mara, Tobin, Wren, Sable, Juno, Pip and Orin — whose boats fish
 the same lake while you do; the eight-angler standings move with each
-catch and first place pays 300 coins at day end. Eight waters, eight
+catch and first place pays 300 coins at day end. The cup runs as a
+**seven-day Festival Week**: each day changes one rule — faster bites,
+Market Fair sell prices, Contract Day pay, Craft Fair double materials,
+Boss Watch commitment, Rival Day cup points — and day seven is the
+Grand Final, with double cup points, triple prize and bosses that always
+commit. Landed fish also yield **crafting materials** (scales, fins from
+rare fish, glow-sacs from the deep and dark): three lure recipes in the
+shop turn them into a rigged lure with five charges — Dawnwing for faster
+bites and a wider PERFECT window, Deepglow for rare fish in the DEEP,
+Golden Market Fly for +25% value and cup points. Eight waters, eight
 baits, forty-eight original species, three sonar depth strata, turning
 weather, a 24-contract board (three dealt each dawn), catch-quality tiers
 and PERFECT-hook combos, a tackle shop, a fishing log that shows what
@@ -56,6 +65,10 @@ canvas and every sound is synthesised with WebAudio.
 - **D** — cycle the sonar stratum: SURFACE, MIDWATER or DEEP. Fish live
   in layers; fishing a species' home stratum is how you meet it.
 - **L / S / H / M** — fishing log & almanac, tackle shop, help, mute.
+- **Festival Week** — seven days, one rule change a day, Grand Final on
+  day 7 (cup ×2, prize ×3). Plan what to chase on which day.
+- **Lure crafting (S)** — scales/fins/glow from landed fish craft three
+  lures, five casts each; one rigged at a time.
 
 ## Why spot, hour and bait matter
 

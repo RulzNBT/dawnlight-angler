@@ -158,7 +158,21 @@ export function drawHud(ctx, s) {
   ctx.fillText(`${s.spotName}`, 1258, 34);
   ctx.font = '16px Georgia, serif';
   ctx.fillStyle = 'rgba(253,246,227,0.85)';
-  ctx.fillText(`bait: ${s.baitName}${s.muted ? ' · muted' : ''}`, 1258, 58);
+  ctx.fillText(`bait: ${s.baitName}${s.lureLine ? ` + ${s.lureLine}` : ''}${s.muted ? ' · muted' : ''}`, 1258, 58);
+  // Festival Week pill: which of the seven days, today's rule, Final countdown.
+  if (s.weekLine) {
+    ctx.font = 'bold 15.5px Georgia, serif';
+    const ww = ctx.measureText(s.weekLine).width + 30;
+    ctx.fillStyle = 'rgba(58,38,84,0.88)';
+    roundRect(ctx, 1262 - ww, 68, ww, 32, 16);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232,170,255,0.8)';
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, 1262 - ww, 68, ww, 32, 16);
+    ctx.stroke();
+    ctx.fillStyle = '#f3e2ff';
+    ctx.fillText(s.weekLine, 1247, 90);
+  }
   ctx.restore();
 }
 
@@ -534,7 +548,7 @@ export function drawLogPanel(ctx, s) {
       return (RARITY_RANK[rarityOf(b)] - RARITY_RANK[rarityOf(a)]) || (b.coinsPerKg - a.coinsPerKg);
     })
     .slice(0, 12);
-  const cols = 2, cellW = (w - 40) / cols, cellH = 64;
+  const cols = 2, cellW = (w - 40) / cols, cellH = 57;
   shown.forEach((species, i) => {
     const cx = x + 20 + (i % cols) * cellW;
     const cy = y + 130 + Math.floor(i / cols) * cellH;
@@ -553,7 +567,7 @@ export function drawLogPanel(ctx, s) {
     // Horizontal card: fish left, name and stats right, big enough to
     // read in a thumbnail. Scale by body depth so disc fish fit too.
     const iconLength = Math.min(104, 36 / (species.depth * 0.72));
-    drawFish(ctx, species, cx + 58, cy + 22, iconLength, 0, false,
+    drawFish(ctx, species, cx + 58, cy + 20, iconLength, 0, false,
       rec ? { wiggle: 1.2, glow: 0.7, sparkle: species.legendary ? '#ffe98a' : null } : { silhouette: true });
     ctx.textAlign = 'left';
     ctx.fillStyle = rec ? INK : '#7d8a96';
@@ -563,7 +577,7 @@ export function drawLogPanel(ctx, s) {
       nameSize -= 1;
       ctx.font = `bold ${nameSize}px Georgia, serif`;
     }
-    ctx.fillText(species.name, cx + 124, cy + 28);
+    ctx.fillText(species.name, cx + 124, cy + 26);
     ctx.fillStyle = species.legendary ? '#5d5da8' : rare === 'RARE' ? '#b3543a' : '#7a6a4c';
     const stats = rec
       ? `${rare}${rec.crown ? ' ♛' : ''} ×${rec.count} · lifetime best ${rec.bestKg.toFixed(2)} kg · ${rec.totalCoins}c`
@@ -574,10 +588,34 @@ export function drawLogPanel(ctx, s) {
       statsSize -= 0.5;
       ctx.font = `bold ${statsSize}px Georgia, serif`;
     }
-    ctx.fillText(stats, cx + 14, cy + 53);
+    ctx.fillText(stats, cx + 14, cy + 48);
   });
+  // Festival Week strip: seven days, today lit, Grand Final ringed.
+  if (s.week?.length) {
+    const wy = y + 130 + 6 * cellH + 4;
+    const cellWeekW = (w - 40) / 7;
+    s.week.forEach((f, i) => {
+      const wx = x + 20 + i * cellWeekW;
+      const today = f.day === s.festivalToday;
+      const past = f.day < s.festivalToday;
+      ctx.fillStyle = today ? '#c9931e' : f.day === 7 ? 'rgba(93,58,125,0.28)' : 'rgba(34,48,60,0.08)';
+      roundRect(ctx, wx + 2, wy, cellWeekW - 4, 42, 9);
+      ctx.fill();
+      if (f.day === 7) {
+        ctx.strokeStyle = '#5d3a7d'; ctx.lineWidth = 2;
+        roundRect(ctx, wx + 2, wy, cellWeekW - 4, 42, 9); ctx.stroke();
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = today ? '#ffffff' : past ? '#7d8a96' : INK;
+      ctx.font = 'bold 15px Georgia, serif';
+      ctx.fillText(`${past ? '✓' : f.icon} Day ${f.day}`, wx + cellWeekW / 2, wy + 18);
+      ctx.font = 'bold 11.5px Georgia, serif';
+      ctx.fillText(f.name, wx + cellWeekW / 2, wy + 35);
+    });
+    ctx.textAlign = 'left';
+  }
   if (s.contracts?.length) {
-    const cy = y + 130 + 6 * cellH + 6;
+    const cy = y + 130 + 6 * cellH + 52;
     ctx.fillStyle = 'rgba(12,26,40,0.90)';
     roundRect(ctx, x + 20, cy, w - 40, 126, 11);
     ctx.fill();
@@ -636,7 +674,7 @@ export function drawShopPanel(ctx, s) {
 
   const regions = [];
   // Gear column (left).
-  const rowH = 74;
+  const rowH = 62;
   GEAR.forEach((gear, i) => {
     const ry = y + 92 + i * rowH;
     const lvl = s.gearLevels[gear.id];
@@ -644,14 +682,14 @@ export function drawShopPanel(ctx, s) {
     ctx.fillStyle = 'rgba(34,48,60,0.06)';
     roundRect(ctx, x + 18, ry, 308, rowH - 10, 10);
     ctx.fill();
-    drawGearIcon(ctx, gear.icon, x + 48, ry + 33, lvl);
+    drawGearIcon(ctx, gear.icon, x + 48, ry + 27, lvl);
     ctx.textAlign = 'left';
     ctx.fillStyle = INK;
     ctx.font = 'bold 20px Georgia, serif';
-    ctx.fillText(maxed ? gear.levels[3] : `→ ${gear.levels[lvl + 1]}`, x + 82, ry + 29);
+    ctx.fillText(maxed ? gear.levels[3] : `→ ${gear.levels[lvl + 1]}`, x + 82, ry + 25);
     ctx.font = '15px Georgia, serif';
     ctx.fillStyle = '#5d6b78';
-    ctx.fillText(maxed ? 'finest there is' : gear.effect(lvl + 1), x + 82, ry + 53);
+    ctx.fillText(maxed ? 'finest there is' : gear.effect(lvl + 1), x + 82, ry + 47);
     for (let pp = 0; pp < 3; pp++) {
       ctx.fillStyle = pp < lvl ? GOLD : 'rgba(34,48,60,0.2)';
       ctx.beginPath(); ctx.arc(x + 252 + pp * 20, ry + 20, 6.5, 0, Math.PI * 2); ctx.fill();
@@ -660,18 +698,18 @@ export function drawShopPanel(ctx, s) {
       const price = gear.prices[lvl + 1];
       const afford = s.coins >= price;
       ctx.fillStyle = afford ? '#58a05c' : 'rgba(34,48,60,0.35)';
-      roundRect(ctx, x + 252, ry + 32, 62, 30, 9);
+      roundRect(ctx, x + 252, ry + 26, 62, 28, 9);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 18px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText(`${price}c`, x + 283, ry + 54);
-      regions.push({ x: x + 252, y: ry + 32, w: 62, h: 30, action: 'buy-gear', id: gear.id });
+      ctx.fillText(`${price}c`, x + 283, ry + 47);
+      regions.push({ x: x + 252, y: ry + 26, w: 62, h: 28, action: 'buy-gear', id: gear.id });
     } else {
       ctx.fillStyle = GOLD;
       ctx.font = 'bold 18px Georgia, serif';
       ctx.textAlign = 'center';
-      ctx.fillText('MAX', x + 283, ry + 54);
+      ctx.fillText('MAX', x + 283, ry + 47);
     }
   });
 
@@ -679,53 +717,53 @@ export function drawShopPanel(ctx, s) {
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
   ctx.font = 'bold 21px Georgia, serif';
-  ctx.fillText('Baits — 8 to tempt them', x + 344, y + 112);
+  ctx.fillText('Baits — 8 to tempt them', x + 344, y + 110);
   BAITS.forEach((bait, i) => {
-    const ry = y + 120 + i * 46;
+    const ry = y + 116 + i * 41;
     const owned = s.baitOwned.includes(bait.id);
     const active = s.baitId === bait.id;
     ctx.fillStyle = active ? 'rgba(201,147,30,0.2)' : 'rgba(34,48,60,0.06)';
-    roundRect(ctx, x + 342, ry, 304, 41, 10);
+    roundRect(ctx, x + 342, ry, 304, 37, 10);
     ctx.fill();
     if (active) {
       ctx.strokeStyle = GOLD;
       ctx.lineWidth = 2.6;
-      roundRect(ctx, x + 342, ry, 304, 41, 10);
+      roundRect(ctx, x + 342, ry, 304, 37, 10);
       ctx.stroke();
     }
-    drawBaitIcon(ctx, bait.id, x + 368, ry + 21);
+    drawBaitIcon(ctx, bait.id, x + 368, ry + 19);
     ctx.fillStyle = INK;
     ctx.font = 'bold 19px Georgia, serif';
-    ctx.fillText(bait.name, x + 398, ry + 27);
+    ctx.fillText(bait.name, x + 398, ry + 25);
     ctx.textAlign = 'center';
     if (!owned) {
       const afford = s.coins >= bait.price;
       ctx.fillStyle = afford ? '#58a05c' : 'rgba(34,48,60,0.35)';
-      roundRect(ctx, x + 572, ry + 6, 62, 32, 9);
+      roundRect(ctx, x + 572, ry + 4, 62, 30, 9);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 18px Georgia, serif';
-      ctx.fillText(`${bait.price}c`, x + 603, ry + 29);
-      regions.push({ x: x + 572, y: ry + 6, w: 62, h: 32, action: 'buy-bait', id: bait.id });
+      ctx.fillText(`${bait.price}c`, x + 603, ry + 26);
+      regions.push({ x: x + 572, y: ry + 4, w: 62, h: 30, action: 'buy-bait', id: bait.id });
     } else {
       ctx.fillStyle = active ? GOLD : '#58a05c';
       ctx.font = 'bold 17px Georgia, serif';
-      ctx.fillText(active ? 'IN USE' : 'USE', x + 603, ry + 28);
-      if (!active) regions.push({ x: x + 572, y: ry + 6, w: 62, h: 32, action: 'use-bait', id: bait.id });
+      ctx.fillText(active ? 'IN USE' : 'USE', x + 603, ry + 26);
+      if (!active) regions.push({ x: x + 572, y: ry + 4, w: 62, h: 30, action: 'use-bait', id: bait.id });
     }
     ctx.textAlign = 'left';
   });
 
   // Festival market board under the gear: hourly prices, sell or hold.
-  const my = y + 396;
+  const my = y + 348;
   ctx.fillStyle = 'rgba(12,26,40,0.92)';
-  roundRect(ctx, x + 18, my, 308, 156, 11);
+  roundRect(ctx, x + 18, my, 308, 124, 11);
   ctx.fill();
   ctx.fillStyle = '#aef2e2';
   ctx.font = 'bold 18px Georgia, serif';
   ctx.fillText('▲▼ FESTIVAL MARKET — hourly', x + 32, my + 28);
   (s.marketRows ?? []).forEach((row, i) => {
-    const ry = my + 56 + i * 25;
+    const ry = my + 52 + i * 23;
     ctx.font = '16.5px Georgia, serif';
     ctx.fillStyle = '#fdf6e3';
     ctx.fillText(row.name, x + 32, ry);
@@ -737,7 +775,7 @@ export function drawShopPanel(ctx, s) {
   });
 
   // Creel box under the baits: the sell/hold decision, priced live.
-  const cy = y + 496;
+  const cy = y + 450;
   ctx.fillStyle = 'rgba(201,147,30,0.16)';
   roundRect(ctx, x + 342, cy, 304, 56, 11);
   ctx.fill();
@@ -764,10 +802,63 @@ export function drawShopPanel(ctx, s) {
   // Cup + contracts due, one line each under the market board.
   ctx.fillStyle = '#8a5f08';
   ctx.font = 'bold 17.5px Georgia, serif';
-  ctx.fillText(s.cupLine ?? '', x + 20, y + 574);
+  ctx.fillText(s.cupLine ?? '', x + 20, y + 492);
   ctx.fillStyle = '#46586a';
   ctx.font = '16px Georgia, serif';
-  ctx.fillText(s.ledgerLine ?? '', x + 20, y + 596);
+  ctx.fillText(s.ledgerLine ?? '', x + 20, y + 510);
+
+  // Lure crafting bench: materials from landed fish become a rigged lure
+  // with five charges. The week line rides on its header.
+  if (s.recipes?.length) {
+    const by = y + 518;
+    ctx.fillStyle = 'rgba(58,38,84,0.92)';
+    roundRect(ctx, x + 18, by, w - 36, 90, 11);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f3e2ff';
+    ctx.font = 'bold 17.5px Georgia, serif';
+    const mat = s.materials ?? { scale: 0, fin: 0, glow: 0 };
+    ctx.fillText(`⚒ LURE CRAFTING — scale ×${mat.scale} · fin ×${mat.fin} · glow ×${mat.glow}`, x + 32, by + 24);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 13.5px Georgia, serif';
+    ctx.fillStyle = '#e8aaff';
+    ctx.fillText(s.weekLine ?? '', x + w - 32, by + 24);
+    ctx.textAlign = 'left';
+    const cardW = (w - 36 - 24) / 3;
+    s.recipes.forEach((recipe, i) => {
+      const cx = x + 30 + i * (cardW + 6);
+      const rigged = s.lure?.id === recipe.id;
+      const afford = Object.entries(recipe.cost).every(([k, n]) => (mat[k] ?? 0) >= n);
+      ctx.fillStyle = rigged ? 'rgba(201,147,30,0.34)' : 'rgba(253,246,226,0.10)';
+      roundRect(ctx, cx, by + 30, cardW, 54, 9);
+      ctx.fill();
+      if (rigged) {
+        ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2.2;
+        roundRect(ctx, cx, by + 30, cardW, 54, 9); ctx.stroke();
+      }
+      ctx.fillStyle = '#fdf6e3';
+      ctx.font = 'bold 15.5px Georgia, serif';
+      ctx.fillText(recipe.shortName ?? recipe.name, cx + 10, by + 48);
+      ctx.font = '13px Georgia, serif';
+      ctx.fillStyle = 'rgba(253,246,226,0.88)';
+      const cost = Object.entries(recipe.cost).filter(([, n]) => n > 0)
+        .map(([k, n]) => `${n} ${k}`).join(' + ');
+      ctx.font = 'bold 12.5px Georgia, serif';
+      ctx.fillStyle = '#ffd76a';
+      ctx.fillText(cost, cx + 10, by + 64);
+      ctx.font = '12.5px Georgia, serif';
+      ctx.fillStyle = 'rgba(253,246,226,0.88)';
+      ctx.fillText(recipe.short ?? recipe.effect, cx + 10, by + 79);
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 14px Georgia, serif';
+      ctx.fillStyle = rigged ? '#ffd76a' : afford ? '#8fe388' : 'rgba(253,246,226,0.45)';
+      ctx.fillText(rigged ? `RIGGED ×${s.lure.charges}` : afford ? 'CRAFT ▸' : 'need mats', cx + cardW - 10, by + 48);
+      ctx.textAlign = 'left';
+      if (!rigged && afford) {
+        regions.push({ x: cx, y: by + 30, w: cardW, h: 54, action: 'craft-lure', id: recipe.id });
+      }
+    });
+  }
 
   // The day's worth, across the foot of the shop.
   const fy = y + h - 24;
@@ -971,9 +1062,11 @@ export function drawHelpPanel(ctx) {
     ['Quality + combo', 'CROWN fish pay double; PERFECT streaks stack +10%'],
     ['Festival Cup', 'every catch scores vs 7 rivals in boats; 1st pays 300c'],
     ['Legendary boss', '5 bosses: spot + weather + bait + hour lined up, it commits'],
+    ['Festival Week', '7-day arc: daily rule changes, day 7 Grand Final cup ×2'],
+    ['Lure crafting', 'fish yield scale/fin/glow; craft 3 lures, 5 casts each (S)'],
   ];
   lines.forEach(([key, what], i) => {
-    const ly = y + 114 + i * 36.5;
+    const ly = y + 108 + i * 33;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#8a5f08';
     ctx.font = 'bold 19px Georgia, serif';
@@ -1036,7 +1129,7 @@ export function drawTitleCard(ctx, s) {
   ctx.fillText('One day of fishing on a mountain lake — dawn to lantern-light', 640, 242);
   ctx.font = 'bold 20px Georgia, serif';
   ctx.fillStyle = '#ffe9b0';
-  ctx.fillText('48 species · 8 waters · 8 baits · 24 contracts · 7 rivals · steer the fight · hourly market', 640, 272);
+  ctx.fillText('48 species · 8 waters · 8 baits · 24 contracts · 7 rivals · 7-day Festival Week · lure crafting', 640, 272);
   ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(12,26,40,0.82)';
   roundRect(ctx, 390, 292, 500, 104, 16);

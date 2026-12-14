@@ -67,8 +67,8 @@ export function cupPointsForCatch(species, kg, quality, perfectHook, bossBonus =
 
 // Applies one landed fish: your points jump, each rival lands something of
 // their own meanwhile (deterministic pace, so standings are reproducible).
-export function applyCatchToCup(cup, species, kg, quality, perfectHook, bossBonus = 0) {
-  const gain = cupPointsForCatch(species, kg, quality, perfectHook, bossBonus);
+export function applyCatchToCup(cup, species, kg, quality, perfectHook, bossBonus = 0, pointsMult = 1) {
+  const gain = Math.round(cupPointsForCatch(species, kg, quality, perfectHook, bossBonus) * pointsMult);
   cup.you += gain;
   cup.lastGain = gain;
   if (bossBonus > 0) cup.bossLanded[species.id] = true;
